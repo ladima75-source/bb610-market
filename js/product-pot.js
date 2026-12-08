@@ -326,7 +326,7 @@ function render({product,root,selectedSkuId}){
   let selectedSku=productSkus.find(x=>x.id===selectedSkuId)||BB610.defaultSku(product.id)||productSkus[0]||null;
   const hasStructured=structuredOptions(productSkus)&&productSkus.length>1;
   document.body.classList.add('pot-pdp-mode');
-  document.title=`${product.name} · BB610 Market`;
+  document.title=window.BB610_POT_SEO_TITLE||`${product.name} · BB610 Market`;
 
   const sourceUrl=text(product.sourceUrl||(product.source&&product.source.url))||(articleFromSku(selectedSku)==='1308125'?'https://getplantlogic.com/portfolio-items/new-25-liter-round-pot/':'');
   const type=charValue(product,'Тип','Тип продукту','Форма')||product.productType||'Професійний горщик';

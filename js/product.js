@@ -103,9 +103,9 @@ document.addEventListener('DOMContentLoaded',async()=>{await BB610_DATA_SOURCE.r
     el.setAttribute('content',String(content));
   };
   function syncSeoMeta(){
-    const title=displayName()+' · BB610 Market';
+    const title=window.BB610_POT_SEO_TITLE||displayName()+' · BB610 Market';
     const description=String(
-      p.shortDescription||p.short_description||p.description||p.manufacturerUse||p.productType||''
+      window.BB610_POT_SEO_DESCRIPTION||p.shortDescription||p.short_description||p.description||p.manufacturerUse||p.productType||''
     ).replace(/\s+/g,' ').trim().slice(0,180);
     document.title=title;
     let canonical=document.head.querySelector('link[rel="canonical"]');
@@ -308,7 +308,7 @@ document.addEventListener('DOMContentLoaded',async()=>{await BB610_DATA_SOURCE.r
     const requestPrice=BB610.isPriceRequestSku?.(selectedSku)===true;
     const liveName=displayName();
     document.getElementById('product-title').textContent=liveName;
-    document.title=liveName+' · BB610 Market';
+    document.title=window.BB610_POT_SEO_TITLE||liveName+' · BB610 Market';
     const mainImage=document.getElementById('product-main-image');
     mainImage.src=productImageFor(selectedSku);
     mainImage.alt=liveName;
@@ -336,6 +336,11 @@ document.addEventListener('DOMContentLoaded',async()=>{await BB610_DATA_SOURCE.r
     updateSkuUI();
     trackView();
     if(selectedSku&&location.protocol!=='file:'){
+      // PlantLogic model landing pages keep one canonical URL; variant selection stays in the query.
+      if(window.BB610_POT_SEO_TITLE&&/^\/products\/[^/]+\/?$/.test(location.pathname)){
+        history.replaceState({sku:selectedSku.id},'',location.pathname+'?'+new URLSearchParams({sku:selectedSku.id}).toString());
+        return;
+      }
       const variantToken=value=>String(value||'').trim().toLowerCase()
         .replace(/,/g,'.')
         .replace(/мл/g,'ml')

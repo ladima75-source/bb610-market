@@ -1,4 +1,5 @@
 {
-  "action": "health",
-  "request_id": "2026-12-08-v5-media-integrity-postdeploy-health"
+  "action": "deploy",
+  "ref": "fd776afa8bd1887ea3d85d9a0f817299483f21d7",
+  "request_id": "2026-12-08-nutrition-pk-seo-rollout"
 }

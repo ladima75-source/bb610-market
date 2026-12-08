@@ -66,7 +66,19 @@ jobs:
                   rows=[p for p in candidate.get('products') or [] if str(p.get('brand') or '').lower()=='plantlogic']
                   ids={p.get('product_id') or p.get('id') for p in rows}
                   skus={s.get('sku_id') or s.get('id') for p in rows for s in p.get('skus') or []}
-                  if ids==expected_ids and skus==expected_skus:
+                  growbag=next((p for p in rows if p.get('product_id')=='plantlogic-kratos-rivus-grow-bag-8l-1500010'),{})
+                  cooling=next((p for p in rows if p.get('product_id')==COOLING_PRODUCT_ID),{})
+                  local_media_ready=(
+                      [m.get('path') for m in growbag.get('media',[])] == [
+                          '/assets/img/v5/media/48b6e54be7cdadf2cfda.png',
+                          '/assets/img/v5/media/c3fc543f1e41f34f89ce.png',
+                      ] and [m.get('path') for m in cooling.get('media',[])] == [
+                          '/assets/img/v5/media/c6f4a83b5b13d6e4ef08.jpg',
+                          '/assets/img/v5/media/a6024a407f8bc08deb9c.jpg',
+                          '/assets/img/v5/media/fcd7c7db33dfab1c334a.jpg',
+                      ]
+                  )
+                  if ids==expected_ids and skus==expected_skus and local_media_ready:
                       live=candidate
                       break
                   last=f'products={len(ids)} skus={len(skus)} missing_products={len(expected_ids-ids)} missing_skus={len(expected_skus-skus)}'
@@ -106,10 +118,21 @@ jobs:
 
           growbag_media=media_paths('plantlogic-kratos-rivus-grow-bag-8l-1500010')
           assert growbag_media == [
-              'https://getplantlogic.com/wp-content/uploads/2025/08/growing-hydroponic-tomatoes.png',
-              'https://getplantlogic.com/wp-content/uploads/2025/08/growing-hydroponic-peppers.png',
+              '/assets/img/v5/media/48b6e54be7cdadf2cfda.png',
+              '/assets/img/v5/media/c3fc543f1e41f34f89ce.png',
           ], growbag_media
           assert not any(path.lower().endswith('.svg') for path in growbag_media), growbag_media
+
+          assert media_paths(COOLING_PRODUCT_ID) == [
+              '/assets/img/v5/media/c6f4a83b5b13d6e4ef08.jpg',
+              '/assets/img/v5/media/a6024a407f8bc08deb9c.jpg',
+              '/assets/img/v5/media/fcd7c7db33dfab1c334a.jpg',
+          ]
+          for pid in ('plantlogic-kratos-rivus-grow-bag-8l-1500010', COOLING_PRODUCT_ID):
+              for item in by_id[pid].get('media', []):
+                  assert item.get('source_url', '').startswith('https://getplantlogic.com/')
+                  with urllib.request.urlopen('https://market.bb610.com.ua'+item['path'],timeout=20) as response:
+                      assert response.status == 200 and response.headers.get('Content-Type','').startswith('image/')
 
           base_media=media_paths('plantlogic-bag-base-edge-drainage-1307030')
           assert base_media == [

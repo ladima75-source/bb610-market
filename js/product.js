@@ -47,6 +47,7 @@ document.addEventListener('DOMContentLoaded',async()=>{await BB610_DATA_SOURCE.r
   const runtimeSkus=(BB610_DATA_SOURCE.skusForProduct?.(p.id)||[]).filter(Boolean);
   const legacySkus=(p.sizes||[]).map(x=>BB610.sku(x.id)).filter(Boolean);
   const skuMap=new Map([...runtimeSkus,...legacySkus].map(x=>[x.id||x.sku,x]));
+  const exactPlantlogic=!!window.BB610_POT_SEO_TITLE&&String(rawProduct.brand||p.brand||'').trim().toLowerCase()==='plantlogic';
   const skuColorLabel=s=>String(s?.attributes?.color_label||s?.color_label||'').trim();
   const skuColorCode=s=>String(s?.attributes?.color_code||s?.color_code||'').trim().toLowerCase();
   const runtimeColorSkus=runtimeSkus.filter(s=>skuColorLabel(s));
@@ -66,7 +67,9 @@ document.addEventListener('DOMContentLoaded',async()=>{await BB610_DATA_SOURCE.r
     return value;
   };
   const colorSortValue=s=>({black:0,white:1,terracotta:2}[skuColorCode(s)]??9);
-  const skuList=(hasColorVariants
+  const skuList=(exactPlantlogic
+    ?[...skuMap.values()].filter(x=>x.enabled!==false&&x.commercial_status!=='paused'&&x.offer_status!=='draft')
+    :hasColorVariants
     ?[...runtimeColorSkus]
     :packageLabels
       .map(label=>BB610.skuForPackage?.(p.id,label)||[...skuMap.values()].find(x=>BB610.sameSkuPackage?.(label,x)))
@@ -79,10 +82,13 @@ document.addEventListener('DOMContentLoaded',async()=>{await BB610_DATA_SOURCE.r
   const skuOptionLabel=s=>{
     const pack=String(s?.variant||s?.package||s?.label||'').trim();
     const color=skuColorLabel(s);
+    if(exactPlantlogic){const art=String(s?.attributes?.manufacturer_product_no||s?.manufacturer_sku||s?.id||'').trim();return [pack,color,art?'арт. '+art:''].filter(Boolean).join(' · ')}
     if(hasColorVariants)return colorOnlySelector?(color||pack):[pack,color].filter(Boolean).join(' · ');
     return pack;
   };
-  let selectedSku=selectedFromUrl
+  let selectedSku=exactPlantlogic
+    ?(skuList.find(x=>x.id===selectedFromUrl?.id)||skuList.find(x=>x.id===BB610.defaultSku(p.id)?.id)||skuList[0]||null)
+    :selectedFromUrl
     ?(hasColorVariants
       ?(skuMap.get(selectedFromUrl.id||selectedFromUrl.sku)||selectedFromUrl)
       :(BB610.skuForPackage?.(p.id,selectedFromUrl.variant||selectedFromUrl.package||selectedFromUrl.label,selectedFromUrl.id)||selectedFromUrl))
@@ -130,11 +136,12 @@ document.addEventListener('DOMContentLoaded',async()=>{await BB610_DATA_SOURCE.r
   syncSeoMeta();
 
   const packCards=skuList.length?skuList.map(s=>`<button class="pack${selectedSku?.id===s.id?' active':''}" type="button" data-sku-select="${s.id}"><b>${escValue(skuOptionLabel(s))}</b><span class="pack-price">${BB610.isPriceRequestSku?.(s)?'Ціна за запитом':BB610.money(s.price)}</span></button>`).join(''):(p.factoryPacks||[]).map(s=>`<div class="pack"><b>${s}</b></div>`).join('');
-  const selectorLabel=hasColorVariants?(colorOnlySelector?'Колір':'Варіант / колір'):'Фасування';
+  const selectorLabel=exactPlantlogic?'Варіант / артикул':hasColorVariants?(colorOnlySelector?'Колір':'Варіант / колір'):'Фасування';
 
   const szr=p.category==='protection'?`<div class="info-card product-detail-card szr-card"><h2>ДАНІ ДЛЯ ЗЗР / СЗР</h2><div class="kv"><span>Діюча речовина</span><b>${richValue(p.activeIngredient)}</b></div><div class="kv"><span>Концентрація</span><b>${richValue(p.concentration)}</b></div><div class="kv"><span>Шкідник / хвороба</span><b>${richValue(p.target)}</b></div><div class="kv"><span>Строк очікування</span><b>${richValue(p.waitingPeriod)}</b></div><div class="kv"><span>Клас небезпеки</span><b>${richValue(p.hazardClass)}</b></div></div>`:'';
 
   const productImageFor=s=>{
+    if(exactPlantlogic)return s?.image||BB610.productImage?.(rawProduct,s)||BB610.fallbackImage?.(p.category)||'assets/img/product-npk.svg';
     const wanted=String(s?.variant||s?.package||s?.label||'').trim();
     return BB610.imageForPackage?.(p.id,wanted)||
       BB610.productImage?.(rawProduct,s)||
@@ -332,6 +339,10 @@ document.addEventListener('DOMContentLoaded',async()=>{await BB610_DATA_SOURCE.r
   }
   document.querySelectorAll('[data-sku-select]').forEach(b=>b.onclick=()=>{
     const clicked=skuMap.get(b.dataset.skuSelect)||BB610.sku(b.dataset.skuSelect);
+    if(exactPlantlogic&&/^\/products\/[^/]+\/?$/.test(location.pathname)){
+      if(clicked&&clicked.id!==selectedSku?.id&&skuList.some(x=>x.id===clicked.id))location.assign(location.pathname+'?'+new URLSearchParams({sku:clicked.id}).toString());
+      return;
+    }
     selectedSku=clicked?(hasColorVariants?clicked:(BB610.skuForPackage?.(p.id,clicked.variant||clicked.package||clicked.label,clicked.id)||clicked)):null;
     updateSkuUI();
     trackView();

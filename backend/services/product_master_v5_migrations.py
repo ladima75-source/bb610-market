@@ -3346,6 +3346,18 @@ def _nutrition_sulfates_seo_batch_44(con: sqlite3.Connection) -> bool:
     return True
 
 
+def _nutrition_valagro_npk_seo_batch_45(con: sqlite3.Connection) -> bool:
+    rows = {'master-npk-13-40-13': ['Мастер MASTER 13-40-13 Valagro — добриво', 'MASTER 13-40-13 Valagro: водорозчинне NPK-добриво для фертигації з підвищеним вмістом фосфору. Фасування, ціна та доставка.'], 'master-npk-15-5-30': ['Мастер MASTER 15-5-30+2 Valagro — добриво', 'MASTER 15-5-30+2 Valagro: водорозчинне NPK-добриво для фертигації з підвищеним вмістом калію та 2% MgO. Фасування, ціна та доставка.'], 'master-npk-17-6-18': ['Мастер MASTER 17-6-18 Valagro — добриво', 'MASTER 17-6-18 Valagro: водорозчинне NPK-добриво для фертигації з азотом і калієм та зниженим вмістом фосфору. Фасування, ціна та доставка.'], 'master-npk-18-18-18': ['Мастер MASTER 18-18-18 Valagro — добриво', 'MASTER 18-18-18 Valagro: водорозчинне NPK-добриво для фертигації зі збалансованим NPK та 3% MgO. Фасування, ціна та доставка.'], 'master-npk-20-20-20': ['Мастер MASTER 20-20-20 Valagro — добриво', 'MASTER 20-20-20 Valagro: водорозчинне NPK-добриво для фертигації зі збалансованим співвідношенням NPK. Фасування, ціна та доставка.'], 'master-npk-3-11-38': ['Мастер MASTER 3-11-38 Valagro — добриво', 'MASTER 3-11-38 Valagro: водорозчинне NPK-добриво для фертигації з високим вмістом калію та 4% MgO. Фасування, ціна та доставка.'], 'plantafol-npk-0-25-50': ['Плантафол PLANTAFOL 0-25-50 Valagro', 'PLANTAFOL 0-25-50 Valagro: водорозчинне NPK-добриво для листкового підживлення без азоту, з високим вмістом калію. Фасування, ціна та доставка.'], 'plantafol-npk-10-54-10': ['Плантафол PLANTAFOL 10-54-10 Valagro', 'PLANTAFOL 10-54-10 Valagro: водорозчинне NPK-добриво для листкового підживлення з високим вмістом фосфору. Фасування, ціна та доставка.'], 'plantafol-npk-20-20-20': ['Плантафол PLANTAFOL 20-20-20 Valagro', 'PLANTAFOL 20-20-20 Valagro: водорозчинне NPK-добриво для листкового підживлення зі збалансованим співвідношенням NPK. Фасування, ціна та доставка.'], 'plantafol-npk-30-10-10': ['Плантафол PLANTAFOL 30-10-10 Valagro', 'PLANTAFOL 30-10-10 Valagro: водорозчинне NPK-добриво для листкового підживлення з високим вмістом азоту. Фасування, ціна та доставка.'], 'plantafol-npk-5-15-45': ['Плантафол PLANTAFOL 5-15-45 Valagro', 'PLANTAFOL 5-15-45 Valagro: водорозчинне NPK-добриво для листкового підживлення з високим вмістом калію. Фасування, ціна та доставка.']}
+    for pid in rows:
+        if not con.execute("SELECT 1 FROM products WHERE product_id=?", (pid,)).fetchone():
+            return False
+    for pid, (title, description) in rows.items():
+        if not any("\u0400" <= ch <= "\u04ff" for ch in title) or "??" in title+description:
+            raise ValueError("Invalid Ukrainian SEO text")
+        _update_product(con, pid, {"seo_title": title, "seo_description": description})
+    return True
+
+
 _MIGRATIONS = [
     ("20260921_catalog_content_batch01", _content_batch_01),
     ("20260921_plantlogic_exact_media_batch01", _plantlogic_exact_media_batch_01),
@@ -3393,6 +3405,7 @@ _MIGRATIONS = [
     ("20261208_retired_plantlogic_links_batch42", _cleanup_retired_plantlogic_links_batch_42),
     ("20261208_nutrition_pk_seo_batch43", _nutrition_pk_seo_batch_43),
     ("20261208_nutrition_sulfates_seo_batch44", _nutrition_sulfates_seo_batch_44),
+    ("20261208_nutrition_valagro_npk_seo_batch45", _nutrition_valagro_npk_seo_batch_45),
 ]
 
 

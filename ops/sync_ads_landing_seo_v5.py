@@ -221,7 +221,7 @@ def nutrition_family_page(p, slug):
     return body
 
 
-def sync_nutrition_pk(data, include_sulfates=False):
+def sync_nutrition_pk(data, include_sulfates=False, valagro_npk=False):
     # Existing product-family and exact SKU pages are projections of V5.
     # Update only metadata; never regenerate unrelated pages or commerce.
     from build_ai_sku_pages import route, is_saleable, page, family_patch, family_assert
@@ -230,6 +230,11 @@ def sync_nutrition_pk(data, include_sulfates=False):
              'pekacid-npk-0-60-20':'pekacid-0-60-20'}
     if include_sulfates:
         targets.update({'solupotasse-sulfat-kaliyu':'solupotasse','sulfat-mahniyu':'sulfat-mahniyu'})
+    if valagro_npk:
+        targets={pid:p['slug'] for pid,p in products.items()
+                 if pid.startswith(('master-npk-','plantafol-npk-'))}
+        if len(targets)!=11:
+            raise RuntimeError('Expected 11 verified Valagro NPK formulas')
     planned=[]
     for pid,slug in targets.items():
         p=products[pid]
@@ -241,7 +246,7 @@ def sync_nutrition_pk(data, include_sulfates=False):
                             for s in p['skus'] if is_saleable(s)]
         for page_slug,pkg in routes:
             path=ROOT/'products'/page_slug/'index.html'
-            if not path.is_file() and pid=='sulfat-mahniyu' and not pkg:
+            if not path.is_file() and pid in ('sulfat-mahniyu','master-npk-17-6-18','master-npk-18-18-18') and not pkg:
                 body=nutrition_family_page(p, slug)
             else:
                 body=path.read_text(encoding='utf-8')
@@ -268,28 +273,29 @@ def sync_nutrition_pk(data, include_sulfates=False):
                 new=f"{SITE}/products/{slug}/"
                 body=body.replace(old,new)
             planned.append((path,body,title,description))
-    expected=16 if include_sulfates else 8
+    expected=52 if valagro_npk else (16 if include_sulfates else 8)
     if len(planned)!=expected or len({x[2] for x in planned})!=expected or len({x[3] for x in planned})!=expected:
         raise RuntimeError('Unexpected scope or duplicate metadata')
     for path,body,title,description in planned:
         path.parent.mkdir(parents=True,exist_ok=True)
         path.write_text(body,encoding='utf-8')
         print(path.relative_to(ROOT),len(title),len(description))
-    if include_sulfates:
+    if include_sulfates or valagro_npk:
         sitemap=ROOT/'sitemap.xml'
         xml=sitemap.read_text(encoding='utf-8')
-        url=SITE+'/products/sulfat-mahniyu/'
-        if '<loc>'+url+'</loc>' not in xml:
-            from datetime import date
-            xml=xml.replace('</urlset>', '  <url><loc>'+url+'</loc><lastmod>'+date.today().isoformat()+'</lastmod></url>\n</urlset>')
-            sitemap.write_text(xml,encoding='utf-8')
+        from datetime import date
+        for path,body,_,_ in planned:
+            url=SITE+'/'+path.parent.relative_to(ROOT).as_posix()+'/'
+            if '<loc>'+url+'</loc>' not in xml:
+                xml=xml.replace('</urlset>', '  <url><loc>'+url+'</loc><lastmod>'+date.today().isoformat()+'</lastmod></url>\n</urlset>')
+        sitemap.write_text(xml,encoding='utf-8')
     print('Nutrition SEO PASS:',expected,'canonical pages')
 
 
 def main():
     import sys
-    if sys.argv[1:] in (["--nutrition-pk"],["--nutrition-sulfates"]):
-        sync_nutrition_pk(fetch(),sys.argv[1:]==["--nutrition-sulfates"])
+    if sys.argv[1:] in (["--nutrition-pk"],["--nutrition-sulfates"],["--nutrition-valagro-npk"]):
+        sync_nutrition_pk(fetch(),sys.argv[1:]==["--nutrition-sulfates"],sys.argv[1:]==["--nutrition-valagro-npk"])
         return
     if sys.argv[1:]:
         raise SystemExit("Unsupported arguments")

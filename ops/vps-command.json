@@ -1,5 +1,4 @@
 {
-  "action": "deploy",
-  "ref": "c5065b139793ee4e5ef3469dfc9420f2de47896f",
-  "request_id": "2026-11-09-admin-otp-login-all-pages"
+  "action": "audit",
+  "request_id": "2026-12-08-v5-media-integrity-predeploy-audit"
 }

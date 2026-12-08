@@ -194,25 +194,57 @@ def patch_product_schema(text,p,url,desc,images):
     if not found:raise RuntimeError('Product JSON-LD not found')
     return text
 
-def sync_nutrition_pk(data):
+def nutrition_family_page(p, slug):
+    from build_ai_sku_pages import page, is_saleable, family_patch, family_assert, replace_div, esc
+    active=[s for s in p['skus'] if is_saleable(s)]
+    if not active: raise RuntimeError('No saleable variants')
+    body,sku_url=page((ROOT/'product.html').read_text(encoding='utf-8'),p,active[0])
+    url=f'{SITE}/products/{slug}/'
+    body=body.replace(f'<link rel="canonical" href="{sku_url}">',f'<link rel="canonical" href="{url}">')
+    body=replace_meta(body,'og:url',url,'property')
+    body=re.sub(r'window.BB610_SKU_ID=[^;]+;', 'window.BB610_SKU_ID=null;',body,count=1)
+    body=replace_div(body,'selected-variant','')
+    def schema_repl(m):
+        obj=json.loads(m.group(1))
+        if obj.get('@type')=='Product':
+            for key in ('sku','size','gtin','mpn','inProductGroupWithID','isVariantOf'):
+                obj.pop(key,None)
+            obj.update(name=plain(p['name']),url=url)
+        elif obj.get('@type')=='BreadcrumbList':
+            obj['itemListElement']=obj['itemListElement'][:2]
+        elif obj.get('@type')=='ProductGroup':
+            return ''
+        return '<script type="application/ld+json">'+json.dumps(obj,ensure_ascii=False,separators=(',',':'))+'</script>'
+    body=re.sub(r'<script type="application/ld\+json">(.*?)</script>',schema_repl,body,flags=re.S)
+    body=family_patch(body,p)
+    family_assert(body,p)
+    return body
+
+
+def sync_nutrition_pk(data, include_sulfates=False):
     # Existing product-family and exact SKU pages are projections of V5.
     # Update only metadata; never regenerate unrelated pages or commerce.
-    from build_ai_sku_pages import route, sku_group_id, is_saleable
+    from build_ai_sku_pages import route, is_saleable, page, family_patch, family_assert
     products={p['product_id']:p for p in data['products']}
     targets={'haifa-mkp-0-52-34':'haifa-mkp-0-52-34',
              'pekacid-npk-0-60-20':'pekacid-0-60-20'}
+    if include_sulfates:
+        targets.update({'solupotasse-sulfat-kaliyu':'solupotasse','sulfat-mahniyu':'sulfat-mahniyu'})
     planned=[]
     for pid,slug in targets.items():
         p=products[pid]
         core=plain(p.get('seo_title'))
         desc=plain(p.get('seo_description'))
-        if not core or not desc:
+        if not core or not desc or not re.search(r'[\u0400-\u04ff]',core) or not re.search(r'[\u0400-\u04ff]',desc) or '??' in core+desc:
             raise RuntimeError('Missing canonical V5 SEO metadata: '+pid)
         routes=[(slug,'')]+[(route(p,s).strip('/').split('/')[-1],sku_label(s))
                             for s in p['skus'] if is_saleable(s)]
         for page_slug,pkg in routes:
             path=ROOT/'products'/page_slug/'index.html'
-            body=path.read_text(encoding='utf-8')
+            if not path.is_file() and pid=='sulfat-mahniyu' and not pkg:
+                body=nutrition_family_page(p, slug)
+            else:
+                body=path.read_text(encoding='utf-8')
             url=f'{SITE}/products/{page_slug}/'
             if f'<link rel="canonical" href="{url}"' not in body:
                 raise RuntimeError('Unexpected canonical: '+page_slug)
@@ -220,7 +252,7 @@ def sync_nutrition_pk(data):
             description=desc
             if pkg:
                 description=desc.replace(':',f', {pkg}:',1)
-                description=description.replace('?????????, ???? ?? ????????.','???? ?? ????????.')
+                description=description.replace('Фасування, ціна та доставка.','Ціна та доставка.')
             if len(title)>75 or len(description)>170:
                 raise RuntimeError('SEO metadata too long: '+page_slug)
             body=re.sub(r'<title>.*?</title>',lambda _:f'<title>{html.escape(title)}</title>',body,count=1,flags=re.I|re.S)
@@ -231,19 +263,33 @@ def sync_nutrition_pk(data):
             # Preserve exact offers and all other schema fields.
             from build_ai_sku_pages import patch_product_schema
             body=patch_product_schema(body,lambda obj:obj.update(description=description))
+            if pkg and slug!=p.get('slug'):
+                old=f"{SITE}/products/{p['slug']}/"
+                new=f"{SITE}/products/{slug}/"
+                body=body.replace(old,new)
             planned.append((path,body,title,description))
-    if len(planned)!=8 or len({x[2] for x in planned})!=8 or len({x[3] for x in planned})!=8:
+    expected=16 if include_sulfates else 8
+    if len(planned)!=expected or len({x[2] for x in planned})!=expected or len({x[3] for x in planned})!=expected:
         raise RuntimeError('Unexpected scope or duplicate metadata')
     for path,body,title,description in planned:
+        path.parent.mkdir(parents=True,exist_ok=True)
         path.write_text(body,encoding='utf-8')
         print(path.relative_to(ROOT),len(title),len(description))
-    print('PK SEO: PASS, 2 existing family pages + 6 existing SKU pages')
+    if include_sulfates:
+        sitemap=ROOT/'sitemap.xml'
+        xml=sitemap.read_text(encoding='utf-8')
+        url=SITE+'/products/sulfat-mahniyu/'
+        if '<loc>'+url+'</loc>' not in xml:
+            from datetime import date
+            xml=xml.replace('</urlset>', '  <url><loc>'+url+'</loc><lastmod>'+date.today().isoformat()+'</lastmod></url>\n</urlset>')
+            sitemap.write_text(xml,encoding='utf-8')
+    print('Nutrition SEO PASS:',expected,'canonical pages')
 
 
 def main():
     import sys
-    if sys.argv[1:]==["--nutrition-pk"]:
-        sync_nutrition_pk(fetch())
+    if sys.argv[1:] in (["--nutrition-pk"],["--nutrition-sulfates"]):
+        sync_nutrition_pk(fetch(),sys.argv[1:]==["--nutrition-sulfates"])
         return
     if sys.argv[1:]:
         raise SystemExit("Unsupported arguments")

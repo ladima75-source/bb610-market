@@ -131,8 +131,15 @@ jobs:
           for pid in ('plantlogic-kratos-rivus-grow-bag-8l-1500010', COOLING_PRODUCT_ID):
               for item in by_id[pid].get('media', []):
                   assert item.get('source_url', '').startswith('https://getplantlogic.com/')
-                  with urllib.request.urlopen('https://market.bb610.com.ua'+item['path'],timeout=20) as response:
+                  # Verify as a normal storefront image request, including its Referer.
+                  request=urllib.request.Request(
+                      'https://market.bb610.com.ua'+item['path'],
+                      headers={'User-Agent':'Mozilla/5.0','Referer':'https://market.bb610.com.ua/'},
+                  )
+                  with urllib.request.urlopen(request,timeout=20) as response:
                       assert response.status == 200 and response.headers.get('Content-Type','').startswith('image/')
+                      import hashlib
+                      assert hashlib.sha256(response.read()).hexdigest().startswith(Path(item['path']).stem)
 
           base_media=media_paths('plantlogic-bag-base-edge-drainage-1307030')
           assert base_media == [

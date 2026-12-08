@@ -36,7 +36,10 @@ document.addEventListener('DOMContentLoaded',async()=>{
       breadcrumb:'BB610 MARKET / БІОСТИМУЛЯТОРИ'
     }
   };
-  const landingMeta=categoryLandingMeta[initialCategory]||null;
+  // Consolidate the unfiltered pots entry point into the existing indexable category page.
+  const potsLandingMeta={title:"Купити горщики та контейнери для рослин | BB610 Market",description:"Горщики PlantLogic для лохини, малини, ожини та овочів. Круглі й квадратні контейнери, різні об’єми. Під замовлення, запит оптової ціни та доставка по Україні.",h1:'Горщики та контейнери для вирощування рослин',canonical:'https://market.bb610.com.ua/categories/containers/',breadcrumb:'BB610 MARKET / ГОРЩИКИ ТА КОНТЕЙНЕРИ'};
+  const purePotsLanding=initialCategory==='containers'&&(fixedCategory==='containers'||(params.get('category')==='containers'&&[...params.keys()].every(k=>k==='category')));
+  const landingMeta=purePotsLanding?potsLandingMeta:(categoryLandingMeta[initialCategory]||null);
   if(landingMeta){
     document.title=landingMeta.title;
     const descriptionMeta=document.querySelector('meta[name="description"]');

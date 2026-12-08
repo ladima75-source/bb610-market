@@ -1,5 +1,4 @@
 {
-  "action": "deploy",
-  "ref": "1b9ffa68e2c4341d04fe99840130116ec2f1240f",
-  "request_id": "2026-12-08-v5-media-integrity-rollout"
+  "action": "health",
+  "request_id": "2026-12-08-v5-media-integrity-postdeploy-health"
 }

@@ -3225,6 +3225,36 @@ def _plantlogic_user_photo_cleanup_batch_40(con: sqlite3.Connection) -> bool:
     return True
 
 
+def _localize_plantlogic_media_batch_41(con: sqlite3.Connection) -> bool:
+    # Keep the existing media IDs, provenance, product/SKU bindings and gallery order.
+    # Two application photos are shared with Slab Base; reuse the same media row.
+    from hashlib import sha256
+    from pathlib import Path
+    root = Path(__file__).resolve().parents[2]
+    rows = [
+        ('https://getplantlogic.com/wp-content/uploads/2021/11/Prod_CoolingSkirt.jpg', '/assets/img/v5/media/c6f4a83b5b13d6e4ef08.jpg', 'c6f4a83b5b13d6e4ef0882f4efb5aea979d3e6f26f94ec307f22cbecdfa7b19a'),
+        ('https://getplantlogic.com/wp-content/uploads/2017/01/skirt2_0.jpg', '/assets/img/v5/media/a6024a407f8bc08deb9c.jpg', 'a6024a407f8bc08deb9c8773add8e41d9d7e70aca488836463d0870c2db6b917'),
+        ('https://getplantlogic.com/wp-content/uploads/2017/01/skirt3_0.jpg', '/assets/img/v5/media/fcd7c7db33dfab1c334a.jpg', 'fcd7c7db33dfab1c334a8d30a4131c2cca98b432506b5e16fbfba6f345536a0e'),
+        ('https://getplantlogic.com/wp-content/uploads/2025/08/growing-hydroponic-tomatoes.png', '/assets/img/v5/media/48b6e54be7cdadf2cfda.png', '48b6e54be7cdadf2cfda27e35f065724f2ede9ed86e636af54ceccbe8826b027'),
+        ('https://getplantlogic.com/wp-content/uploads/2025/08/growing-hydroponic-peppers.png', '/assets/img/v5/media/c3fc543f1e41f34f89ce.png', 'c3fc543f1e41f34f89ce6184df6cd47bc3709cefe88f795b34b11def196d5abd'),
+    ]
+    for source, local, digest in rows:
+        asset = root / local.lstrip("/")
+        if not asset.is_file() or sha256(asset.read_bytes()).hexdigest() != digest:
+            return False
+        # A pre-existing local media row must never be overwritten or duplicated.
+        if con.execute("SELECT 1 FROM media WHERE path=?", (source,)).fetchone() and con.execute(
+            "SELECT 1 FROM media WHERE path=?", (local,)
+        ).fetchone():
+            return False
+    for source, local, digest in rows:
+        con.execute(
+            "UPDATE media SET path=?,sha256=? WHERE path=? AND source_url=?",
+            (local, digest, source, source),
+        )
+    return True
+
+
 _MIGRATIONS = [
     ("20260921_catalog_content_batch01", _content_batch_01),
     ("20260921_plantlogic_exact_media_batch01", _plantlogic_exact_media_batch_01),
@@ -3268,6 +3298,7 @@ _MIGRATIONS = [
     ("20260929_plantlogic_zephyr_v2_user_media_rule_batch38", _plantlogic_zephyr_v2_user_media_rule_batch_38),
     ("20260929_plantlogic_stage1_media_policy_batch39", _plantlogic_stage1_media_policy_batch_39),
     ("20260929_plantlogic_user_photo_cleanup_batch40", _plantlogic_user_photo_cleanup_batch_40),
+    ("20261208_plantlogic_local_media_batch41", _localize_plantlogic_media_batch_41),
 ]
 
 

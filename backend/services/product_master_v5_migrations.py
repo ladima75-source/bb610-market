@@ -3255,6 +3255,73 @@ def _localize_plantlogic_media_batch_41(con: sqlite3.Connection) -> bool:
     return True
 
 
+def _cleanup_retired_plantlogic_links_batch_42(con: sqlite3.Connection) -> bool:
+    # Earlier identity migrations ran with foreign_keys disabled and left
+    # dependent rows for retired IDs. Keep canonical records and aliases intact.
+    # Never migrate old photos onto another model or overwrite live commerce.
+    sku_targets = {
+        "PL-1205001": "PL-12050010",
+        "PL-1205002": "PL-12050010",
+        "PL-1309003-BK": "PL-BB-1308125-BK",
+        "BB610-PLT-1308125-EA": "PL-BB-1308125-BK",
+    }
+    product_targets = {
+        "plantlogic-micro-tube-stake": "plantlogic-micro-tube-stake-1205018",
+        "plantlogic-rivus-2in1-slab-base": "plantlogic-rivus-slab-base",
+    }
+    retired_skus = []
+    retired_products = []
+    # Validate all candidates before modifying anything. Unexpected commercial
+    # values or missing replacement aliases leave the migration pending.
+    for old, new in sku_targets.items():
+        if con.execute("SELECT 1 FROM skus WHERE sku_id=?", (old,)).fetchone():
+            continue
+        if not con.execute(
+            """SELECT 1 FROM sku_aliases a JOIN skus s ON s.sku_id=a.canonical_sku_id
+               WHERE a.alias_sku_id=? AND a.canonical_sku_id=? AND a.active=1""",
+            (old, new),
+        ).fetchone():
+            return False
+        if con.execute(
+            """SELECT 1 FROM sku_commerce WHERE sku_id=? AND
+               (price IS NOT NULL OR sale_price IS NOT NULL OR stock_qty IS NOT NULL
+                OR enabled<>0 OR availability NOT IN ('unknown','request_price'))""",
+            (old,),
+        ).fetchone():
+            return False
+        retired_skus.append(old)
+    for old, new in product_targets.items():
+        if con.execute("SELECT 1 FROM products WHERE product_id=?", (old,)).fetchone():
+            continue
+        if not con.execute(
+            """SELECT 1 FROM product_aliases a JOIN products p ON p.product_id=a.product_id
+               WHERE a.alias=? AND a.product_id=? AND a.active=1""",
+            (old, new),
+        ).fetchone():
+            return False
+        # Retire only redundant source references; retain any unique evidence.
+        if con.execute(
+            """SELECT 1 FROM product_sources o WHERE o.product_id=? AND NOT EXISTS
+               (SELECT 1 FROM product_sources n WHERE n.product_id=?
+                AND n.source_url=o.source_url AND n.status='verified')""",
+            (old, new),
+        ).fetchone():
+            return False
+        if con.execute(
+            "SELECT 1 FROM product_media WHERE product_id=? AND source_kind<>'legacy_product_fallback'",
+            (old,),
+        ).fetchone():
+            return False
+        retired_products.append(old)
+    for old in retired_skus:
+        con.execute("DELETE FROM sku_media WHERE sku_id=? AND NOT EXISTS (SELECT 1 FROM skus WHERE sku_id=?)", (old, old))
+        con.execute("DELETE FROM sku_commerce WHERE sku_id=? AND NOT EXISTS (SELECT 1 FROM skus WHERE sku_id=?)", (old, old))
+    for old in retired_products:
+        con.execute("DELETE FROM product_media WHERE product_id=? AND NOT EXISTS (SELECT 1 FROM products WHERE product_id=?)", (old, old))
+        con.execute("DELETE FROM product_sources WHERE product_id=? AND NOT EXISTS (SELECT 1 FROM products WHERE product_id=?)", (old, old))
+    return True
+
+
 _MIGRATIONS = [
     ("20260921_catalog_content_batch01", _content_batch_01),
     ("20260921_plantlogic_exact_media_batch01", _plantlogic_exact_media_batch_01),
@@ -3299,6 +3366,7 @@ _MIGRATIONS = [
     ("20260929_plantlogic_stage1_media_policy_batch39", _plantlogic_stage1_media_policy_batch_39),
     ("20260929_plantlogic_user_photo_cleanup_batch40", _plantlogic_user_photo_cleanup_batch_40),
     ("20261208_plantlogic_local_media_batch41", _localize_plantlogic_media_batch_41),
+    ("20261208_retired_plantlogic_links_batch42", _cleanup_retired_plantlogic_links_batch_42),
 ]
 
 

@@ -194,7 +194,59 @@ def patch_product_schema(text,p,url,desc,images):
     if not found:raise RuntimeError('Product JSON-LD not found')
     return text
 
+def sync_nutrition_pk(data):
+    # Existing product-family and exact SKU pages are projections of V5.
+    # Update only metadata; never regenerate unrelated pages or commerce.
+    from build_ai_sku_pages import route, sku_group_id, is_saleable
+    products={p['product_id']:p for p in data['products']}
+    targets={'haifa-mkp-0-52-34':'haifa-mkp-0-52-34',
+             'pekacid-npk-0-60-20':'pekacid-0-60-20'}
+    planned=[]
+    for pid,slug in targets.items():
+        p=products[pid]
+        core=plain(p.get('seo_title'))
+        desc=plain(p.get('seo_description'))
+        if not core or not desc:
+            raise RuntimeError('Missing canonical V5 SEO metadata: '+pid)
+        routes=[(slug,'')]+[(route(p,s).strip('/').split('/')[-1],sku_label(s))
+                            for s in p['skus'] if is_saleable(s)]
+        for page_slug,pkg in routes:
+            path=ROOT/'products'/page_slug/'index.html'
+            body=path.read_text(encoding='utf-8')
+            url=f'{SITE}/products/{page_slug}/'
+            if f'<link rel="canonical" href="{url}"' not in body:
+                raise RuntimeError('Unexpected canonical: '+page_slug)
+            title=f'{core} {pkg} | BB610 Market' if pkg else f'{core} | BB610 Market'
+            description=desc
+            if pkg:
+                description=desc.replace(':',f', {pkg}:',1)
+                description=description.replace('?????????, ???? ?? ????????.','???? ?? ????????.')
+            if len(title)>75 or len(description)>170:
+                raise RuntimeError('SEO metadata too long: '+page_slug)
+            body=re.sub(r'<title>.*?</title>',lambda _:f'<title>{html.escape(title)}</title>',body,count=1,flags=re.I|re.S)
+            for key,val,attr in [('description',description,'name'),('og:title',title,'property'),
+                                 ('og:description',description,'property'),('twitter:title',title,'name'),
+                                 ('twitter:description',description,'name')]:
+                body=replace_meta(body,key,val,attr)
+            # Preserve exact offers and all other schema fields.
+            from build_ai_sku_pages import patch_product_schema
+            body=patch_product_schema(body,lambda obj:obj.update(description=description))
+            planned.append((path,body,title,description))
+    if len(planned)!=8 or len({x[2] for x in planned})!=8 or len({x[3] for x in planned})!=8:
+        raise RuntimeError('Unexpected scope or duplicate metadata')
+    for path,body,title,description in planned:
+        path.write_text(body,encoding='utf-8')
+        print(path.relative_to(ROOT),len(title),len(description))
+    print('PK SEO: PASS, 2 existing family pages + 6 existing SKU pages')
+
+
 def main():
+    import sys
+    if sys.argv[1:]==["--nutrition-pk"]:
+        sync_nutrition_pk(fetch())
+        return
+    if sys.argv[1:]:
+        raise SystemExit("Unsupported arguments")
     data=fetch()
     products={p.get('product_id'):p for p in data.get('products') or []}
     report=[]

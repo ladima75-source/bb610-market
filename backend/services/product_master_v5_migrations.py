@@ -3333,6 +3333,19 @@ def _nutrition_pk_seo_batch_43(con: sqlite3.Connection) -> bool:
     return True
 
 
+def _nutrition_sulfates_seo_batch_44(con: sqlite3.Connection) -> bool:
+    # Repair UTF-8 metadata from batch 43 and update the next two products.
+    rows = {'haifa-mkp-0-52-34': ['Монокалійфосфат Haifa MKP 0-52-34', 'Монокалійфосфат Haifa MKP 0-52-34: водорозчинне фосфорно-калійне добриво для фертигації та листкового підживлення. Фасування, ціна та доставка.'], 'pekacid-npk-0-60-20': ['Пекацид Nova PeKacid 0-60-20 ICL', 'Пекацид Nova PeKacid 0-60-20 ICL: водорозчинне фосфорно-калійне добриво для фертигації та підкислення поливної води. Фасування, ціна та доставка.'], 'solupotasse-sulfat-kaliyu': ['Сульфат калію SoluPotasse', 'Сульфат калію SoluPotasse: водорозчинне добриво з 51,5% K₂O та 18,7% S для фертигації. Фасування, ціна та доставка.'], 'sulfat-mahniyu': ['Сульфат магнію Alventa 16-32', 'Сульфат магнію Alventa: водорозчинне добриво з 16% MgO та 32% SO₃ для фертигації та листкового підживлення. Фасування, ціна та доставка.']}
+    for pid in rows:
+        if not con.execute("SELECT 1 FROM products WHERE product_id=?", (pid,)).fetchone():
+            return False
+    for pid, (title, description) in rows.items():
+        if not any("\u0400" <= ch <= "\u04ff" for ch in title) or "??" in title+description:
+            raise ValueError("Invalid Ukrainian SEO text")
+        _update_product(con, pid, {"seo_title": title, "seo_description": description})
+    return True
+
+
 _MIGRATIONS = [
     ("20260921_catalog_content_batch01", _content_batch_01),
     ("20260921_plantlogic_exact_media_batch01", _plantlogic_exact_media_batch_01),
@@ -3379,6 +3392,7 @@ _MIGRATIONS = [
     ("20261208_plantlogic_local_media_batch41", _localize_plantlogic_media_batch_41),
     ("20261208_retired_plantlogic_links_batch42", _cleanup_retired_plantlogic_links_batch_42),
     ("20261208_nutrition_pk_seo_batch43", _nutrition_pk_seo_batch_43),
+    ("20261208_nutrition_sulfates_seo_batch44", _nutrition_sulfates_seo_batch_44),
 ]
 
 

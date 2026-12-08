@@ -274,6 +274,9 @@ const BB610 = (() => {
     const productId=String(p?.id||s?.product_id||'').trim();
     const skuId=String(s?.id||s?.sku||'').trim();
     if(!productId)return 'catalog.html';
+    // Only published Zephyr pilot routes; other products retain the existing checkout-safe URLs.
+    const potSeoRoutes={'plantlogic-blueberry-zephyr-v2-25l-1301144':'PL-BB-1301144-BK','plantlogic-blueberry-zephyr-v2-30l-1301153':'PL-BB-1301153-BK','plantlogic-blueberry-zephyr-v2-40l-1301143':'PL-BB-1301143-BK'};
+    if(Object.prototype.hasOwnProperty.call(potSeoRoutes,productId)&&(!skuId||skuId===potSeoRoutes[productId]))return '/products/'+productId+'/';
     const qs=new URLSearchParams({id:productId});
     if(skuId)qs.set('sku',skuId);
     return 'product.html?'+qs.toString();

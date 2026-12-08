@@ -1,135 +1,115 @@
-name: Unified Catalog Import CI
+name: Catalog V5 Canonical Update CI
 
+# The legacy Product Card v3 importer is retired in the active admin UI.
+# Do not restore its dynamic product creation just to make its old smoke test pass.
 on:
   push:
     branches: [main]
     paths:
       - '.github/workflows/catalog_import_ci.yml'
-      - 'backend/services/product_cards_v3_catalog_import.py'
-      - 'backend/services/product_cards_v3_import.py'
+      - 'backend/services/product_master_v5.py'
+      - 'backend/services/product_master_v5_admin.py'
       - 'backend/services/product_commerce.py'
+      - 'backend/services/product_cards_v3_catalog_import.py'
       - 'backend/services/catalog_cms.py'
       - 'backend/catalog_import_api.py'
-      - 'admin/catalog-import.js'
       - 'admin/catalog-import.html'
-      - 'js/product.js'
-      - 'assets/js/product-card-v2.js'
-      - 'assets/css/product-card-v2-20f1.css'
+      - 'admin/catalog.html'
+      - 'admin/catalog.js'
+      - 'tools/audit_single_catalog_source.py'
+      - 'v5/**'
+  pull_request:
+    paths:
+      - '.github/workflows/catalog_import_ci.yml'
+      - 'backend/services/product_master_v5.py'
+      - 'backend/services/product_master_v5_admin.py'
+      - 'backend/services/product_commerce.py'
+      - 'backend/services/product_cards_v3_catalog_import.py'
+      - 'backend/services/catalog_cms.py'
+      - 'backend/catalog_import_api.py'
+      - 'admin/catalog-import.html'
+      - 'admin/catalog.html'
+      - 'admin/catalog.js'
+      - 'tools/audit_single_catalog_source.py'
+      - 'v5/**'
   workflow_dispatch:
 
 permissions:
   contents: read
 
 jobs:
-  importer:
+  canonical-catalog:
     runs-on: ubuntu-latest
     env:
-      BB610_DB_PATH: /tmp/bb610-catalog-import-ci.sqlite3
+      BB610_DB_PATH: /tmp/bb610-canonical-update-ci.sqlite3
+      BB610_V5_DB_PATH: /tmp/bb610-canonical-v5-ci.sqlite3
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
-      - uses: actions/setup-node@v4
-        with:
-          node-version: '20'
-      - name: Install backend dependencies
-        run: python -m pip install -r backend/requirements.txt
-      - name: Syntax checks
+      - name: Verify single catalog architecture
         run: |
-          python -m py_compile backend/services/product_cards_v3_catalog_import.py backend/catalog_import_api.py
-          node --check admin/catalog-import.js
-          node --check js/product.js
-          node --check assets/js/product-card-v2.js
-          grep -q '^\.mpc-shell,' assets/css/product-card-v2-20f1.css
-          grep -q 'grid-template-columns:minmax(0,1.15fr)' assets/css/product-card-v2-20f1.css
-      - name: Preview Apply Verify Rollback smoke test
+          python tools/audit_single_catalog_source.py
+          python -m py_compile backend/services/product_commerce.py backend/services/product_master_v5.py backend/services/product_master_v5_admin.py
+      - name: Canonical SKU update, verify, restore and reject non-V5 identity
         shell: bash
         run: |
           set -euo pipefail
           python - <<'PY'
-          import csv
-          import io
-          import json
+          from contextlib import closing
+          from pathlib import Path
+          import sqlite3
+          import os
 
-          from backend.db import migrate
+          from backend.db import migrate, connect
+          from backend.services import product_master_v5 as v5, product_commerce as commerce
+
+          # Only disposable runner databases may be written by this test.
           migrate()
+          commerce.seed_from_catalog()
 
-          from backend.services import product_cards_v3_catalog_import as imp
+          def identities(data):
+              return {(p["product_id"], s["sku_id"]) for p in data["products"] for s in p["skus"]}
 
-          # 1) New product: three spreadsheet rows must become one card / three SKU.
-          raw = imp.template_csv()
-          preview = imp.preview('template.csv', raw)
-          print(json.dumps(preview, ensure_ascii=False, indent=2))
-          assert preview['valid'] is True, preview['errors']
-          assert preview['summary']['products'] == 1
-          assert preview['summary']['sku_rows'] == 3
-          assert preview['summary']['create_commerce_products'] == 1
-          assert preview['summary']['create_commerce_skus'] == 3
+          initial = v5.snapshot()
+          original_ids = identities(initial)
+          plantlogic_ids = {p["product_id"] for p in initial["products"] if str(p.get("brand")).lower() == "plantlogic"}
+          assert len(plantlogic_ids) == 65
+          assert sum(pid in plantlogic_ids for pid, _ in original_ids) == 119
+          sid, sibling = "PL-1700034", "PL-1700020"
+          assert ("plantlogic-pot-anchor", sid) in original_ids
 
-          result = imp.apply(preview['token'])
-          print(json.dumps(result, ensure_ascii=False, indent=2))
-          assert result['verified'] is True
-          assert result['applied_products'] == 1
-          assert result['commerce_rows'] == 3
+          # A legacy/dangling commerce row must not become a V5 product.
+          orphan = "CI-NON-V5-SKU"
+          with closing(connect()) as con:
+              con.execute("INSERT INTO sku_commerce(sku,price,availability,enabled,updated_at) VALUES(?,?,?,?,?)",
+                          (orphan, 100, "in_stock", 1, "2026-12-08"))
+              con.commit()
+          assert commerce.update_product(orphan, price=123.45) is None
+          assert orphan not in commerce.commerce_map()
+          assert v5.resolve_sku_id(orphan) is None
 
-          rows = imp.export_rows()
-          example = [r for r in rows if r.get('slug') == 'example-product']
-          assert len(example) == 3
-          prices = sorted(float(r['price']) for r in example)
-          assert prices == [100.0, 300.0, 900.0]
-          assert all(r.get('commerce_sku_key') for r in example)
-          # Rich Product Card v3 content must remain exportable for CSV/XLSX round-trips.
-          required_content_columns = {
-              'description', 'benefits_json', 'how_it_works', 'application',
-              'composition', 'characteristics_json', 'seo_title', 'seo_description'
-          }
-          assert required_content_columns.issubset(set(imp.HEADERS))
-          assert example[0].get('description') == 'Повний опис товару'
-          assert json.loads(example[0].get('benefits_json') or '[]')
-          assert json.loads(example[0].get('characteristics_json') or '[]')
+          before = commerce.commerce_map()
+          sibling_before = v5.resolve_sku(sibling)
+          backup = Path(os.environ["BB610_DB_PATH"]).with_suffix(".backup.sqlite3")
+          with closing(connect()) as src, closing(sqlite3.connect(backup)) as dst:
+              src.backup(dst)
 
-          # 2) Critical regression: existing card/SKU, price-only CSV row.
-          # No title/package fuzzy matching is allowed or needed: exact product_id + sku_id
-          # resolves the v3 identity, and the saved commerce binding resolves the price row.
-          target = next(r for r in example if r.get('sku_code') == 'EXAMPLE-100G')
-          buf = io.StringIO(newline='')
-          writer = csv.DictWriter(buf, fieldnames=imp.HEADERS)
-          writer.writeheader()
-          row = {key: '' for key in imp.HEADERS}
-          row['product_id'] = target['product_id']
-          row['sku_id'] = target['sku_id']
-          row['price'] = '123.45'
-          writer.writerow(row)
-          price_only = ('\ufeff' + buf.getvalue()).encode('utf-8')
+          # Exact canonical SKU only; do not change a same-package sibling or identities.
+          assert commerce.update_product(sid, price=123.45) is not None
+          assert v5.resolve_sku(sid)["price"] == 123.45
+          assert v5.resolve_sku(sibling) == sibling_before
+          after = commerce.commerce_map()
+          assert set(after) == set(before)
+          assert all(after[k] == before[k] for k in before if k != sid)
+          assert all(after[sid][k] == before[sid][k] for k in ("availability", "stock_qty", "enabled", "sale_price"))
+          assert identities(v5.snapshot()) == original_ids
 
-          p2 = imp.preview('price-only.csv', price_only)
-          print(json.dumps(p2, ensure_ascii=False, indent=2))
-          assert p2['valid'] is True, p2['errors']
-          assert p2['summary']['products'] == 1
-          assert p2['summary']['update_products'] == 1
-          assert p2['summary']['sku_rows'] == 1
-          assert p2['summary']['update_skus'] == 1
-          assert p2['summary']['commerce_rows'] == 1
-          assert len(p2['changes']) == 1
-          assert float(p2['changes'][0]['price_before']) == 100.0
-          assert float(p2['changes'][0]['price_after']) == 123.45
-
-          r2 = imp.apply(p2['token'])
-          assert r2['verified'] is True
-          rows2 = imp.export_rows()
-          changed = next(r for r in rows2 if r.get('sku_id') == target['sku_id'])
-          assert float(changed['price']) == 123.45
-
-          # Price-only rollback must return the exact previous value.
-          rb2 = imp.rollback(r2['backup'])
-          assert rb2['restored'] == r2['backup']
-          rows3 = imp.export_rows()
-          restored = next(r for r in rows3 if r.get('sku_id') == target['sku_id'])
-          assert float(restored['price']) == 100.0
-
-          # Restore repository fixture state from before the whole smoke test.
-          rb = imp.rollback(result['backup'])
-          print(json.dumps(rb, ensure_ascii=False, indent=2))
-          assert rb['restored'] == result['backup']
+          # Restore the disposable commerce database and verify exact values.
+          with closing(sqlite3.connect(backup)) as src, closing(connect()) as dst:
+              src.backup(dst)
+          assert commerce.commerce_map() == before
+          assert identities(v5.snapshot()) == original_ids
+          print("V5 canonical update / verify / restore / reject non-V5: PASS")
           PY

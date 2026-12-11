@@ -221,7 +221,7 @@ def nutrition_family_page(p, slug):
     return body
 
 
-def sync_nutrition_pk(data, include_sulfates=False, valagro_npk=False, valagro_micro=False, icl_kemira=False):
+def sync_nutrition_pk(data, include_sulfates=False, valagro_npk=False, valagro_micro=False, icl_kemira=False, valagro_bio=False):
     # Existing product-family and exact SKU pages are projections of V5.
     # Update only metadata; never regenerate unrelated pages or commerce.
     from build_ai_sku_pages import route, is_saleable, page, family_patch, family_assert
@@ -246,6 +246,8 @@ def sync_nutrition_pk(data, include_sulfates=False, valagro_npk=False, valagro_m
             'osmocote-potassium-12-8-19-34m':'osmocote-potassium-12-8-19',
             'osmocote-quick-start-22-5-6-45m':'osmocote-quick-start-22-5-6',
         })
+    if valagro_bio:
+        targets={pid:products[pid]['slug'] for pid in ["actiwave","actiwin-20-5-10","benefit-pz","blackjak","kendal","kendal-root","kendal-te","maxicrop-cream","maxicrop-extra","maxicrop-set-maksikrop-zav-yaz","megafol","micro-np","radifarm","sweet","viva"]}
     planned=[]
     for pid,slug in targets.items():
         p=products[pid]
@@ -257,7 +259,7 @@ def sync_nutrition_pk(data, include_sulfates=False, valagro_npk=False, valagro_m
                             for s in p['skus'] if is_saleable(s)]
         for page_slug,pkg in routes:
             path=ROOT/'products'/page_slug/'index.html'
-            if not path.is_file() and (icl_kemira or pid in ('sulfat-mahniyu','master-npk-17-6-18','master-npk-18-18-18','brexil-duo','brexil-mn','brexil-multi','brexil-nutre','ferrilene-4-8-orto-orto','valagro-edta-5sg','valagro-edta-fe-13','ferrilen-trium')) and not pkg:
+            if not path.is_file() and (icl_kemira or valagro_bio or pid in ('sulfat-mahniyu','master-npk-17-6-18','master-npk-18-18-18','brexil-duo','brexil-mn','brexil-multi','brexil-nutre','ferrilene-4-8-orto-orto','valagro-edta-5sg','valagro-edta-fe-13','ferrilen-trium')) and not pkg:
                 body=nutrition_family_page(p, slug)
             else:
                 body=path.read_text(encoding='utf-8')
@@ -284,14 +286,14 @@ def sync_nutrition_pk(data, include_sulfates=False, valagro_npk=False, valagro_m
                 new=f"{SITE}/products/{slug}/"
                 body=body.replace(old,new)
             planned.append((path,body,title,description))
-    expected=42 if icl_kemira else (51 if valagro_micro else (52 if valagro_npk else (16 if include_sulfates else 8)))
+    expected=53 if valagro_bio else (42 if icl_kemira else (51 if valagro_micro else (52 if valagro_npk else (16 if include_sulfates else 8))))
     if len(planned)!=expected or len({x[2] for x in planned})!=expected or len({x[3] for x in planned})!=expected:
         raise RuntimeError('Unexpected scope or duplicate metadata')
     for path,body,title,description in planned:
         path.parent.mkdir(parents=True,exist_ok=True)
         path.write_text(body,encoding='utf-8')
         print(path.relative_to(ROOT),len(title),len(description))
-    if include_sulfates or valagro_npk or valagro_micro or icl_kemira:
+    if include_sulfates or valagro_npk or valagro_micro or icl_kemira or valagro_bio:
         sitemap=ROOT/'sitemap.xml'
         xml=sitemap.read_text(encoding='utf-8')
         from datetime import date
@@ -305,8 +307,8 @@ def sync_nutrition_pk(data, include_sulfates=False, valagro_npk=False, valagro_m
 
 def main():
     import sys
-    if sys.argv[1:] in (["--nutrition-pk"],["--nutrition-sulfates"],["--nutrition-valagro-npk"],["--nutrition-valagro-micro"],["--nutrition-icl-kemira"]):
-        sync_nutrition_pk(fetch(),sys.argv[1:]==["--nutrition-sulfates"],sys.argv[1:]==["--nutrition-valagro-npk"],sys.argv[1:]==["--nutrition-valagro-micro"],sys.argv[1:]==["--nutrition-icl-kemira"])
+    if sys.argv[1:] in (["--nutrition-pk"],["--nutrition-sulfates"],["--nutrition-valagro-npk"],["--nutrition-valagro-micro"],["--nutrition-icl-kemira"],["--nutrition-valagro-bio"]):
+        sync_nutrition_pk(fetch(),sys.argv[1:]==["--nutrition-sulfates"],sys.argv[1:]==["--nutrition-valagro-npk"],sys.argv[1:]==["--nutrition-valagro-micro"],sys.argv[1:]==["--nutrition-icl-kemira"],sys.argv[1:]==["--nutrition-valagro-bio"])
         return
     if sys.argv[1:]:
         raise SystemExit("Unsupported arguments")

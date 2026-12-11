@@ -39,7 +39,19 @@ document.addEventListener('DOMContentLoaded',async()=>{
   // Consolidate the unfiltered pots entry point into the existing indexable category page.
   const potsLandingMeta={title:"Купити горщики та контейнери для рослин | BB610 Market",description:"Горщики PlantLogic для лохини, малини, ожини та овочів. Круглі й квадратні контейнери, різні об’єми. Під замовлення, запит оптової ціни та доставка по Україні.",h1:'Горщики та контейнери для вирощування рослин',canonical:'https://market.bb610.com.ua/categories/containers/',breadcrumb:'BB610 MARKET / ГОРЩИКИ ТА КОНТЕЙНЕРИ'};
   const purePotsLanding=initialCategory==='containers'&&(fixedCategory==='containers'||(params.get('category')==='containers'&&[...params.keys()].every(k=>k==='category')));
-  const landingMeta=purePotsLanding?potsLandingMeta:(categoryLandingMeta[initialCategory]||null);
+  const fixedNutritionPage=['nutrition','biostimulation'].includes(fixedCategory)&&location.pathname===('/categories/'+fixedCategory+'/');
+  const landingMeta=fixedNutritionPage?null:(purePotsLanding?potsLandingMeta:(categoryLandingMeta[initialCategory]||null));
+  // Read links from the existing V5-generated HTML fallback; unknown products keep
+  // the current product.html route. Do not change selected SKU or commerce state.
+  const fixedCategoryProductLinks=new Map();
+  if(fixedNutritionPage){
+    grid.querySelectorAll('article[data-product-id] > a[href]').forEach(a=>{
+      const path=a.getAttribute('href')||'';
+      if(/^\/products\/[a-z0-9-]+\/$/.test(path)){
+        fixedCategoryProductLinks.set(a.parentElement.dataset.productId,path);
+      }
+    });
+  }
   if(landingMeta){
     document.title=landingMeta.title;
     const descriptionMeta=document.querySelector('meta[name="description"]');
@@ -711,6 +723,15 @@ document.addEventListener('DOMContentLoaded',async()=>{
       :all.length;
     count.textContent=`${visibleCount} товарів`;
     grid.innerHTML=renderCards(all,state);
+    if(fixedCategoryProductLinks.size){
+      grid.querySelectorAll('article[data-product-id][data-display-sku]').forEach(card=>{
+        const path=fixedCategoryProductLinks.get(card.dataset.productId);
+        if(!path)return;
+        const sku=card.dataset.displaySku;
+        const href=path+(sku?'?'+new URLSearchParams({sku}).toString():'');
+        card.querySelectorAll('a[data-select-product]').forEach(a=>a.setAttribute('href',href));
+      });
+    }
     empty.style.display=visibleCount?'none':'block';
     BB610.bindCards(grid);
     renderChips();

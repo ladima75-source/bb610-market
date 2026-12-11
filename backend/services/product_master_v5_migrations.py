@@ -3512,6 +3512,18 @@ def _nutrition_valagro_bio_seo_batch_48(con: sqlite3.Connection) -> bool:
     return True
 
 
+def _nutrition_remaining_seo_batch_49(con: sqlite3.Connection) -> bool:
+    rows = {'agriflex-amino-aminokysloty-50': ['Агріфлекс Amino CityMax — амінокислоти', 'Agriflex Amino CityMax: водорозчинний амінокислотний біостимулятор на основі вільних L-амінокислот. Фасування, ціна та доставка.'], 'agriflex-aminovix': ['Агріфлекс Agriflex AminoVix CityMax — амінокислоти', 'Agriflex AminoVix CityMax: водорозчинний біостимулятор з вільними L-амінокислотами та мікроелементами. Фасування, ціна та доставка.'], 'agriflex-bio': ['Agriflex Bio CityMax — фульвокислоти 60%', 'Agriflex Bio CityMax: водорозчинний біостимулятор з 60% фульвокислот, 13% K₂O, 0,72% гумінових кислот і 0,13% N. Фасування, ціна та доставка.'], 'agriflex-fulvix-fulvokysloty-60': ['Agriflex Fulvix 50% CityMax — фульвокислоти', 'Agriflex Fulvix CityMax: 50% розчинних фульвокислот, 12% K₂O, pH 4–7; листкове внесення та фертигація. Фасування, ціна та доставка.'], 'agriflex-humic-humat-kaliyu': ['Агріфлекс Humic CityMax — гумат калію', 'Agriflex Humic CityMax: водорозчинний гумат калію на основі гумінових та фульвових кислот. Фасування, ціна та доставка.'], 'agriflex-zn': ['Agriflex Zn CityMax — цинкове мікродобриво 10%', 'Agriflex Zn CityMax: водорозчинне цинкове мікродобриво з 10% Zn. Фасування, ціна та доставка.'], 'max-600-seasailer': ['MAX 600 SeaSailer CityMax — екстракт водоростей', 'MAX 600 SeaSailer CityMax: водорозчинний біостимулятор на основі екстракту Ascophyllum nodosum. Фасування, ціна та доставка.'], 'eraiz': ['Ерайз Miller — регулятор росту рослин', 'Ерайз Miller: регулятор росту на основі фітогормонів. Застосування за етикеткою конкретної партії. Фасування, ціна та доставка.'], 'neocore': ['Неокор NeoCore Neova — кореневий біостимулятор', 'NeoCore Neova: біоактивний екстракт органічного торфу для підтримки росту кореневої системи. Фасування, ціна та доставка.'], 'neoflora': ['Неофлора NeoFlora Neova — біостимулятор цвітіння', "NeoFlora Neova: екстракти торфу та водоростей Ascophyllum nodosum для підтримки цвітіння й зав'язування плодів. Фасування, ціна та доставка."], 'neovivo': ['Неовіво NeoVivo Neova — антистресант для рослин', 'NeoVivo Neova: біостимулятор на основі рослинних сполук для підтримки росту за несприятливих умов. Фасування, ціна та доставка.'], 'kemira-balans-nitrate-balancer': ['Кеміра Баланс Nitrate Balancer — бор і молібден', 'Кеміра Баланс Organic Planet: продукт з 9% B та 0,005% Mo для живлення рослин. Фасування, ціна та доставка.'], 'kemira-ukorinyuvach': ['Кеміра Укорінювач Organic Planet — біостимулятор', 'Кеміра Укорінювач: рідкий біостимулятор для кореневого внесення та замочування посадкового матеріалу. Фасування, ціна та доставка.'], 'spidfol-amino-vehetatsiya': ['Спідфол Speedfol Amino Vegetative — біостимулятор', 'Speedfol Amino Vegetative Terral Tarsa: амінокислотний коректор живлення для вегетативного розвитку. Фасування, ціна та доставка.'], 'terra-sorb': ['Терра Сорб Terra-Sorb Bioiberica — амінокислоти', 'Terra-Sorb complex Bioiberica: концентрований амінокислотний біостимулятор для листкового внесення. Фасування, ціна та доставка.'], 'neoterra-aqua': ['NeoTerra Aquafix Neova — кондиціонер ґрунту', 'NeoTerra Aquafix Neova: органічний кондиціонер ґрунту для підтримки водоутримання та вмісту органічного вуглецю. Фасування, ціна та доставка.'], 'neoterra-organic-c': ['NeoTerra Organic-C Neova — кондиціонер ґрунту', 'NeoTerra Organic-C Neova: органічний кондиціонер ґрунту на основі добірного фінського торфу. Фасування, ціна та доставка.'], 'sprei-eid': ["Спрей-Ейд Spray-Aide Miller — ад'ювант", "Spray-Aide Miller Chemical: багатофункціональний ад'ювант для кондиціонування робочого розчину. Фасування, ціна та доставка."]}
+    for pid in rows:
+        if not con.execute("SELECT 1 FROM products WHERE product_id=?", (pid,)).fetchone():
+            return False
+    for pid, (title, description) in rows.items():
+        if not all(any("\u0400" <= ch <= "\u04ff" for ch in v) and "??" not in v for v in (title, description)):
+            raise ValueError("Invalid Ukrainian SEO text")
+        _update_product(con, pid, {"seo_title": title, "seo_description": description})
+    return True
+
+
 _MIGRATIONS = [
     ("20260921_catalog_content_batch01", _content_batch_01),
     ("20260921_plantlogic_exact_media_batch01", _plantlogic_exact_media_batch_01),
@@ -3563,6 +3575,7 @@ _MIGRATIONS = [
     ("20261209_nutrition_valagro_micro_seo_batch46", _nutrition_valagro_micro_seo_batch_46),
     ("20261211_nutrition_icl_kemira_seo_batch47", _nutrition_icl_kemira_seo_batch_47),
     ("20261211_nutrition_valagro_bio_seo_batch48", _nutrition_valagro_bio_seo_batch_48),
+    ("20261211_nutrition_remaining_seo_batch49", _nutrition_remaining_seo_batch_49),
 ]
 
 

@@ -3358,6 +3358,18 @@ def _nutrition_valagro_npk_seo_batch_45(con: sqlite3.Connection) -> bool:
     return True
 
 
+def _nutrition_valagro_micro_seo_batch_46(con: sqlite3.Connection) -> bool:
+    rows = {'boroplus': ['Бороплюс Boroplus Valagro — борне добриво', 'Boroplus Valagro: рідке борне мікродобриво з 11% бору (150 г/л), комплексованого етаноламіном. Фасування, ціна та доставка.'], 'brexil-ca': ['Брексіл Brexil Ca Valagro — кальцій', 'Brexil Ca Valagro: кальцієве мікродобриво в LSA-комплексі для листкового живлення рослин. Фасування, ціна та доставка.'], 'brexil-combi': ['Брексіл Brexil Combi Valagro — мікроелементи', 'Brexil Combi Valagro: комплекс мікроелементів у формі LSA для позакореневого підживлення. Фасування, ціна та доставка.'], 'brexil-duo': ['Брексіл Brexil Duo Valagro — кальцій і магній', 'Brexil Duo Valagro: мікродобриво з 18% CaO, 4% MgO та мікроелементами у LSA-комплексі. Фасування, ціна та доставка.'], 'brexil-fe': ['Брексіл Brexil Fe Valagro — залізо', 'Brexil Fe Valagro: мікродобриво із залізом у LSA-комплексі для позакореневого підживлення. Фасування, ціна та доставка.'], 'brexil-mix': ['Брексіл Brexil Mix Valagro — мікродобриво', 'Brexil Mix Valagro: комплексне мікрогранульоване добриво з LSA-комплексованими мікроелементами для листкового внесення. Фасування, ціна та доставка.'], 'brexil-mn': ['Брексіл Brexil Mn Valagro — марганець', 'Brexil Mn Valagro: спеціалізоване марганцеве мікродобриво лінійки Brexil для живлення рослин. Фасування, ціна та доставка.'], 'brexil-multi': ['Брексіл Brexil Multi Valagro — мікродобриво', 'Brexil Multi Valagro: комплекс мікроелементів у LSA-формі для листкового внесення за етикеткою. Фасування, ціна та доставка.'], 'brexil-nutre': ['Брексіл Brexil Nutre Valagro — мікродобриво', 'Brexil Nutre Valagro: комплексне мікродобриво з LSA-комплексованими мікроелементами для листкового живлення. Фасування, ціна та доставка.'], 'brexil-zn': ['Брексіл Brexil Zn Valagro — цинк 10%', 'Brexil Zn Valagro: цинкове мікродобриво з 10% Zn у LSA-комплексі для позакореневого живлення. Фасування, ціна та доставка.'], 'ferrilene-4-8-orto-orto': ['Феррілен Ferrilene 4.8 Orto-Orto — хелат заліза', 'Ferrilene 4.8 Orto-Orto Valagro: хелат заліза EDDHA для корекції залізного хлорозу, ґрунтового внесення та фертигації. Фасування, ціна та доставка.'], 'valagro-edta-5sg': ['Valagro EDTA 5SG — хелатне мікродобриво', 'Valagro EDTA 5SG: комплексне хелатне мікродобриво лінійки EDTA. Застосування за етикеткою конкретної фасовки. Фасування, ціна та доставка.'], 'valagro-edta-fe-13': ['Valagro EDTA Fe 13% — хелат заліза', 'Valagro EDTA Fe 13%: спеціалізоване мікродобриво із залізом, хелатованим EDTA. Фасування, ціна та доставка.'], 'ferrilen-trium': ['Феррілен Ferrilene Trium — хелат заліза Valagro', 'Ferrilene Trium Valagro: розчинний хелат заліза з EDDHA/EDDHSA та технологією GEA098. Фасування, ціна та доставка.']}
+    for pid in rows:
+        if not con.execute("SELECT 1 FROM products WHERE product_id=?", (pid,)).fetchone():
+            return False
+    for pid, (title, description) in rows.items():
+        if not any("\u0400" <= ch <= "\u04ff" for ch in title) or "??" in title+description:
+            raise ValueError("Invalid Ukrainian SEO text")
+        _update_product(con, pid, {"seo_title": title, "seo_description": description})
+    return True
+
+
 _MIGRATIONS = [
     ("20260921_catalog_content_batch01", _content_batch_01),
     ("20260921_plantlogic_exact_media_batch01", _plantlogic_exact_media_batch_01),
@@ -3406,6 +3418,7 @@ _MIGRATIONS = [
     ("20261208_nutrition_pk_seo_batch43", _nutrition_pk_seo_batch_43),
     ("20261208_nutrition_sulfates_seo_batch44", _nutrition_sulfates_seo_batch_44),
     ("20261208_nutrition_valagro_npk_seo_batch45", _nutrition_valagro_npk_seo_batch_45),
+    ("20261209_nutrition_valagro_micro_seo_batch46", _nutrition_valagro_micro_seo_batch_46),
 ]
 
 

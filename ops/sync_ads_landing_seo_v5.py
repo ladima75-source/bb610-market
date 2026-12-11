@@ -221,7 +221,7 @@ def nutrition_family_page(p, slug):
     return body
 
 
-def sync_nutrition_pk(data, include_sulfates=False, valagro_npk=False):
+def sync_nutrition_pk(data, include_sulfates=False, valagro_npk=False, valagro_micro=False):
     # Existing product-family and exact SKU pages are projections of V5.
     # Update only metadata; never regenerate unrelated pages or commerce.
     from build_ai_sku_pages import route, is_saleable, page, family_patch, family_assert
@@ -235,6 +235,8 @@ def sync_nutrition_pk(data, include_sulfates=False, valagro_npk=False):
                  if pid.startswith(('master-npk-','plantafol-npk-'))}
         if len(targets)!=11:
             raise RuntimeError('Expected 11 verified Valagro NPK formulas')
+    if valagro_micro:
+        targets={pid:products[pid]['slug'] for pid in ['boroplus', 'brexil-ca', 'brexil-combi', 'brexil-duo', 'brexil-fe', 'brexil-mix', 'brexil-mn', 'brexil-multi', 'brexil-nutre', 'brexil-zn', 'ferrilene-4-8-orto-orto', 'valagro-edta-5sg', 'valagro-edta-fe-13', 'ferrilen-trium']}
     planned=[]
     for pid,slug in targets.items():
         p=products[pid]
@@ -246,7 +248,7 @@ def sync_nutrition_pk(data, include_sulfates=False, valagro_npk=False):
                             for s in p['skus'] if is_saleable(s)]
         for page_slug,pkg in routes:
             path=ROOT/'products'/page_slug/'index.html'
-            if not path.is_file() and pid in ('sulfat-mahniyu','master-npk-17-6-18','master-npk-18-18-18') and not pkg:
+            if not path.is_file() and pid in ('sulfat-mahniyu','master-npk-17-6-18','master-npk-18-18-18','brexil-duo','brexil-mn','brexil-multi','brexil-nutre','ferrilene-4-8-orto-orto','valagro-edta-5sg','valagro-edta-fe-13','ferrilen-trium') and not pkg:
                 body=nutrition_family_page(p, slug)
             else:
                 body=path.read_text(encoding='utf-8')
@@ -273,14 +275,14 @@ def sync_nutrition_pk(data, include_sulfates=False, valagro_npk=False):
                 new=f"{SITE}/products/{slug}/"
                 body=body.replace(old,new)
             planned.append((path,body,title,description))
-    expected=52 if valagro_npk else (16 if include_sulfates else 8)
+    expected=51 if valagro_micro else (52 if valagro_npk else (16 if include_sulfates else 8))
     if len(planned)!=expected or len({x[2] for x in planned})!=expected or len({x[3] for x in planned})!=expected:
         raise RuntimeError('Unexpected scope or duplicate metadata')
     for path,body,title,description in planned:
         path.parent.mkdir(parents=True,exist_ok=True)
         path.write_text(body,encoding='utf-8')
         print(path.relative_to(ROOT),len(title),len(description))
-    if include_sulfates or valagro_npk:
+    if include_sulfates or valagro_npk or valagro_micro:
         sitemap=ROOT/'sitemap.xml'
         xml=sitemap.read_text(encoding='utf-8')
         from datetime import date
@@ -294,8 +296,8 @@ def sync_nutrition_pk(data, include_sulfates=False, valagro_npk=False):
 
 def main():
     import sys
-    if sys.argv[1:] in (["--nutrition-pk"],["--nutrition-sulfates"],["--nutrition-valagro-npk"]):
-        sync_nutrition_pk(fetch(),sys.argv[1:]==["--nutrition-sulfates"],sys.argv[1:]==["--nutrition-valagro-npk"])
+    if sys.argv[1:] in (["--nutrition-pk"],["--nutrition-sulfates"],["--nutrition-valagro-npk"],["--nutrition-valagro-micro"]):
+        sync_nutrition_pk(fetch(),sys.argv[1:]==["--nutrition-sulfates"],sys.argv[1:]==["--nutrition-valagro-npk"],sys.argv[1:]==["--nutrition-valagro-micro"])
         return
     if sys.argv[1:]:
         raise SystemExit("Unsupported arguments")

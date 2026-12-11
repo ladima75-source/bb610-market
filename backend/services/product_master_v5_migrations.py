@@ -3439,6 +3439,79 @@ def _nutrition_icl_kemira_seo_batch_47(con: sqlite3.Connection) -> bool:
     return True
 
 
+def _nutrition_valagro_bio_seo_batch_48(con: sqlite3.Connection) -> bool:
+    rows = {
+        "actiwave": [
+            "Актівейв Actiwave Valagro — біостимулятор",
+            "Actiwave Valagro: біостимулятор для покращення поглинання поживних речовин через кореневу систему. Фасування, ціна та доставка."
+        ],
+        "actiwin-20-5-10": [
+            "Актівін Actiwin 20-5-10 Valagro — добриво",
+            "Actiwin 20-5-10 Valagro: гранульоване NPK-добриво з підвищеним вмістом азоту. Фасування, ціна та доставка."
+        ],
+        "benefit-pz": [
+            "Бенефіт Benefit PZ Valagro — біостимулятор",
+            "Benefit PZ Valagro: біостимулятор для підтримки збільшення маси та вирівнювання калібру плодів. Фасування, ціна та доставка."
+        ],
+        "blackjak": [
+            "Блекджек BlackJak — гуміновий біостимулятор",
+            "BlackJak: біостимулятор на основі гумінових компонентів. Застосування за етикеткою конкретної партії. Фасування, ціна та доставка."
+        ],
+        "kendal": [
+            "Кендал Kendal Valagro — біостимулятор",
+            "Kendal Valagro: біостимулятор для підтримки рослин під дією стресових факторів. Фасування, ціна та доставка."
+        ],
+        "kendal-root": [
+            "Кендал Рут Kendal Root Valagro — біостимулятор",
+            "Kendal Root Valagro: біостимулятор кореневої системи для застосування через фертигацію у складних ґрунтових умовах. Фасування, ціна та доставка."
+        ],
+        "kendal-te": [
+            "Кендал Kendal TE Valagro — мікроелементи",
+            "Kendal TE Valagro: біоактивний комплекс з мікроелементами Cu, Mn і Zn для листкового внесення. Фасування, ціна та доставка."
+        ],
+        "maxicrop-cream": [
+            "Максікроп Maxicrop Cream Valagro — біостимулятор",
+            "Maxicrop Cream (MC Cream): біостимулятор Syngenta Biologicals для листкового внесення. Фасування, ціна та доставка."
+        ],
+        "maxicrop-extra": [
+            "Максікроп Maxicrop Extra Valagro — біостимулятор",
+            "Maxicrop Extra (MC Extra): мікрогранульований біостимулятор Valagro. Застосування за етикеткою. Фасування, ціна та доставка."
+        ],
+        "maxicrop-set-maksikrop-zav-yaz": [
+            "Максікроп Зав'язь Maxicrop Set — біостимулятор",
+            "Maxicrop Set (MC Set): біостимулятор Syngenta Biologicals для внесення від фази передцвітіння. Фасування, ціна та доставка."
+        ],
+        "megafol": [
+            "Мегафол Megafol Valagro — антистресант",
+            "Megafol Valagro: біостимулятор з амінокислотами, вітамінами та бетаїнами для підтримки рослин при стресі. Фасування, ціна та доставка."
+        ],
+        "micro-np": [
+            "Micro NP Valagro 4-30 — стартове добриво",
+            "Micro NP Valagro: мікрогранульоване стартове NP-добриво 4-30 із цинком для локального внесення. Фасування, ціна та доставка."
+        ],
+        "radifarm": [
+            "Радіфарм Radifarm Valagro — укорінювач",
+            "Radifarm Valagro: кореневий біостимулятор для пересадки та раннього розвитку рослин. Фасування, ціна та доставка."
+        ],
+        "sweet": [
+            "Світ Sweet Valagro — біостимулятор плодів",
+            "Sweet Valagro: біостимулятор для листкового внесення та підтримки дозрівання і якості плодів. Фасування, ціна та доставка."
+        ],
+        "viva": [
+            "Віва Viva Valagro — біостимулятор кореневої зони",
+            "Viva Valagro: біостимулятор для підтримки ризосфери та балансу вегетативного і продуктивного розвитку. Фасування, ціна та доставка."
+        ]
+    }
+    for pid in rows:
+        if not con.execute("SELECT 1 FROM products WHERE product_id=?", (pid,)).fetchone():
+            return False
+    for pid, (title, description) in rows.items():
+        if not all(any("\u0400" <= ch <= "\u04ff" for ch in v) and "??" not in v for v in (title, description)):
+            raise ValueError("Invalid Ukrainian SEO text")
+        _update_product(con, pid, {"seo_title": title, "seo_description": description})
+    return True
+
+
 _MIGRATIONS = [
     ("20260921_catalog_content_batch01", _content_batch_01),
     ("20260921_plantlogic_exact_media_batch01", _plantlogic_exact_media_batch_01),
@@ -3489,6 +3562,7 @@ _MIGRATIONS = [
     ("20261208_nutrition_valagro_npk_seo_batch45", _nutrition_valagro_npk_seo_batch_45),
     ("20261209_nutrition_valagro_micro_seo_batch46", _nutrition_valagro_micro_seo_batch_46),
     ("20261211_nutrition_icl_kemira_seo_batch47", _nutrition_icl_kemira_seo_batch_47),
+    ("20261211_nutrition_valagro_bio_seo_batch48", _nutrition_valagro_bio_seo_batch_48),
 ]
 
 

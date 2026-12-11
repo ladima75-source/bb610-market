@@ -3370,6 +3370,75 @@ def _nutrition_valagro_micro_seo_batch_46(con: sqlite3.Connection) -> bool:
     return True
 
 
+def _nutrition_icl_kemira_seo_batch_47(con: sqlite3.Connection) -> bool:
+    rows = {
+        "agroblen-granula-max-14-20-5-te-56m": [
+            "Agroblen Granula-MAX 14-20-5+TE 5–6 міс.",
+            "Agroblen Granula-MAX 14-20-5+TE: таблетоване добриво ICL контрольованого вивільнення на 5–6 місяців. Фасування, ціна та доставка."
+        ],
+        "osmocote-decor-16-8-12-56m": [
+            "Осмокот Osmocote 5 16-8-12 5–6 міс.",
+            "Osmocote 5 16-8-12 ICL: добриво контрольованого вивільнення з заявленим строком дії 5–6 місяців. Фасування, ціна та доставка."
+        ],
+        "osmocote-bloom-12-7-18-23m": [
+            "Осмокот Osmocote Bloom 12-7-18 2–3 міс.",
+            "Osmocote Bloom 12-7-18 ICL: гранульоване добриво контрольованого вивільнення на 2–3 місяці. Фасування, ціна та доставка."
+        ],
+        "osmocote-granula-max-14-8-11-te-56m": [
+            "Осмокот Granula-MAX 14-8-11+TE 5–6 міс.",
+            "Osmocote Granula-MAX 14-8-11+TE: таблетоване добриво ICL контрольованого вивільнення на 5–6 місяців. Фасування, ціна та доставка."
+        ],
+        "osmocote-landscape-16-9-12-34m": [
+            "Осмокот Osmocote Landscape 16-9-12 3–4 міс.",
+            "Osmocote Landscape 16-9-12 ICL: гранульоване добриво контрольованого вивільнення на 3–4 місяці. Фасування, ціна та доставка."
+        ],
+        "osmocote-potassium-12-8-19-34m": [
+            "Осмокот Osmocote Potassium 12-8-19 3–4 міс.",
+            "Osmocote Potassium 12-8-19 ICL: добриво контрольованого вивільнення з підвищеним вмістом калію на 3–4 місяці. Фасування, ціна та доставка."
+        ],
+        "osmocote-quick-start-22-5-6-45m": [
+            "Осмокот Osmocote Quick Start 22-5-6 4–5 міс.",
+            "Osmocote Quick Start 22-5-6 ICL: добриво контрольованого вивільнення з підвищеним вмістом азоту на 4–5 місяців. Фасування, ціна та доставка."
+        ],
+        "osmocote-start-11-11-17-1-5m": [
+            "Осмокот Osmocote Start 11-11-17 1,5 міс.",
+            "Osmocote Start 11-11-17 ICL: гранульоване добриво контрольованого вивільнення зі строком дії близько 1–1,5 місяця. Фасування, ціна та доставка."
+        ],
+        "kemira-npk-12-46-8": [
+            "Кеміра NPK 12-46-8 — фосфорне добриво",
+            "Кеміра NPK 12-46-8: водорозчинне мінеральне добриво з підвищеним вмістом фосфору для підживлення рослин. Фасування, ціна та доставка."
+        ],
+        "kemira-npk-18-18-18": [
+            "Кеміра NPK 18-18-18 — комплексне добриво",
+            "Кеміра NPK 18-18-18: водорозчинне мінеральне добриво зі збалансованим NPK для листкового підживлення. Фасування, ціна та доставка."
+        ],
+        "kemira-zav-yaz": [
+            "Кеміра Зав'язь 0-52-34 — добриво",
+            "Кеміра Зав'язь 0-52-34: фосфорно-калійне мінеральне добриво для кореневого та позакореневого живлення. Фасування, ціна та доставка."
+        ],
+        "kemira-lyuks-npk-14-11-25": [
+            "Кеміра Люкс NPK 14-11-25 — добриво",
+            "Кеміра Люкс NPK 14-11-25: водорозчинне добриво з підвищеним вмістом калію для кореневого та листкового підживлення. Фасування, ціна та доставка."
+        ],
+        "kemira-dlya-hazonu-npk-12-11-18": [
+            "Кеміра для газону NPK 12-11-18 — добриво",
+            "Кеміра для газону NPK 12-11-18: гранульоване мінеральне добриво для весняно-літнього живлення газону. Фасування, ціна та доставка."
+        ],
+        "kemira-grunt-kropker-npk-11-11-21": [
+            "Кеміра Ґрунт Кропкер NPK 11-11-21 — добриво",
+            "Кеміра Ґрунт (Кропкер) NPK 11-11-21: гранульоване мінеральне добриво для внесення у ґрунт. Фасування, ціна та доставка."
+        ]
+    }
+    for pid in rows:
+        if not con.execute("SELECT 1 FROM products WHERE product_id=?", (pid,)).fetchone():
+            return False
+    for pid, (title, description) in rows.items():
+        if not all(any("\u0400" <= ch <= "\u04ff" for ch in v) and "??" not in v for v in (title, description)):
+            raise ValueError("Invalid Ukrainian SEO text")
+        _update_product(con, pid, {"seo_title": title, "seo_description": description})
+    return True
+
+
 _MIGRATIONS = [
     ("20260921_catalog_content_batch01", _content_batch_01),
     ("20260921_plantlogic_exact_media_batch01", _plantlogic_exact_media_batch_01),
@@ -3419,6 +3488,7 @@ _MIGRATIONS = [
     ("20261208_nutrition_sulfates_seo_batch44", _nutrition_sulfates_seo_batch_44),
     ("20261208_nutrition_valagro_npk_seo_batch45", _nutrition_valagro_npk_seo_batch_45),
     ("20261209_nutrition_valagro_micro_seo_batch46", _nutrition_valagro_micro_seo_batch_46),
+    ("20261211_nutrition_icl_kemira_seo_batch47", _nutrition_icl_kemira_seo_batch_47),
 ]
 
 

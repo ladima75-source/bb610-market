@@ -308,8 +308,76 @@ def sync_nutrition_pk(data, include_sulfates=False, valagro_npk=False, valagro_m
     print('Nutrition SEO PASS:',expected,'canonical pages')
 
 
+
+def sync_nutrition_categories(data):
+    # Generate only the already-existing category HTML projections from public V5.
+    # The live storefront continues to use its existing data source and filters.
+    import xml.etree.ElementTree as ET
+    aliases={
+        'pekacid-npk-0-60-20':'pekacid-0-60-20',
+        'solupotasse-sulfat-kaliyu':'solupotasse',
+        'osmocote-bloom-12-7-18-23m':'osmocote-flowering-12-7-18',
+        'osmocote-landscape-16-9-12-34m':'osmocote-landscape-16-9-12',
+        'osmocote-potassium-12-8-19-34m':'osmocote-potassium-12-8-19',
+        'osmocote-quick-start-22-5-6-45m':'osmocote-quick-start-22-5-6',
+        'kemira-ukorinyuvach':'kemira-rooter',
+    }
+    ns='{http://www.sitemaps.org/schemas/sitemap/0.9}'
+    sitemap={e.text for e in ET.parse(ROOT/'sitemap.xml').getroot().iter(ns+'loc')}
+    config={
+        'nutrition':(
+            '\u0414\u043e\u0431\u0440\u0438\u0432\u0430 \u0434\u043b\u044f \u0440\u043e\u0441\u043b\u0438\u043d',
+            '\u041a\u0443\u043f\u0438\u0442\u0438 \u0434\u043e\u0431\u0440\u0438\u0432\u0430 \u0434\u043b\u044f \u0440\u043e\u0441\u043b\u0438\u043d | BB610 Market',
+            '\u0412\u043e\u0434\u043e\u0440\u043e\u0437\u0447\u0438\u043d\u043d\u0456 \u0434\u043e\u0431\u0440\u0438\u0432\u0430, \u043c\u0456\u043a\u0440\u043e\u0435\u043b\u0435\u043c\u0435\u043d\u0442\u0438, MASTER, PLANTAFOL, BREXIL, Osmocote. \u0426\u0456\u043d\u0438, \u0444\u0430\u0441\u0443\u0432\u0430\u043d\u043d\u044f \u0442\u0430 \u0434\u043e\u0441\u0442\u0430\u0432\u043a\u0430 \u043f\u043e \u0423\u043a\u0440\u0430\u0457\u043d\u0456.'),
+        'biostimulation':(
+            '\u0411\u0456\u043e\u0441\u0442\u0438\u043c\u0443\u043b\u044f\u0442\u043e\u0440\u0438 \u0434\u043b\u044f \u0440\u043e\u0441\u043b\u0438\u043d',
+            '\u041a\u0443\u043f\u0438\u0442\u0438 \u0431\u0456\u043e\u0441\u0442\u0438\u043c\u0443\u043b\u044f\u0442\u043e\u0440\u0438 \u0434\u043b\u044f \u0440\u043e\u0441\u043b\u0438\u043d | BB610 Market',
+            '\u0411\u0456\u043e\u0441\u0442\u0438\u043c\u0443\u043b\u044f\u0442\u043e\u0440\u0438, \u0443\u043a\u043e\u0440\u0456\u043d\u044e\u0432\u0430\u0447\u0456, \u0430\u043d\u0442\u0438\u0441\u0442\u0440\u0435\u0441\u0430\u043d\u0442\u0438: Megafol, Radifarm, Kendal, Agriflex, Neova. \u0426\u0456\u043d\u0438, \u0444\u0430\u0441\u0443\u0432\u0430\u043d\u043d\u044f \u0442\u0430 \u0434\u043e\u0441\u0442\u0430\u0432\u043a\u0430 \u043f\u043e \u0423\u043a\u0440\u0430\u0457\u043d\u0456.'),
+    }
+    # Work only with the existing category grid; keep its template and scripts.
+    for cat,(h1,title,desc) in config.items():
+        path=ROOT/'categories'/cat/'index.html'
+        body=path.read_text(encoding='utf8')
+        products=[p for p in data['products'] if p['category_id']==cat]
+        assert products
+        rows=[]
+        seen=set()
+        # Preserve the order of existing canonical links; append newly covered products in V5 order.
+        grid=re.compile(r'(<div id="catalog-grid" class="products-grid seo-static-list">).*?(</div><div id="catalog-empty")',re.S)
+        match=grid.search(body)
+        assert match,cat
+        old_slugs=re.findall(r'href="(?:/)?products/([^/"]+)/',match.group(0))
+        order={slug:i for i,slug in enumerate(old_slugs)}
+        products.sort(key=lambda p:order.get(aliases.get(p['product_id'],p['slug']),len(order)))
+        for p in products:
+            slug=aliases.get(p['product_id'],p['slug'])
+            route=f'/products/{slug}/'
+            assert route not in seen,route
+            seen.add(route)
+            assert SITE+route in sitemap,route
+            target=(ROOT/route.strip('/')/'index.html').read_text(encoding='utf8')
+            assert f'<link rel="canonical" href="{SITE+route}"' in target,route
+            assert 'noindex' not in re.search(r'<meta name="robots" content="([^"]+)"',target).group(1),route
+            name=plain(p.get('name'))
+            brand=plain(p.get('brand'))
+            assert name and '?' not in name
+            rows.append(f'<article data-product-id="{html.escape(p["product_id"])}"><a href="{html.escape(route)}"><strong>{html.escape(name)}</strong></a><div>{html.escape(brand)}</div></article>')
+        body=grid.sub(lambda m:m.group(1)+''.join(rows)+m.group(2),body,count=1)
+        body=re.sub(r'<title>.*?</title>',lambda _:f'<title>{html.escape(title)}</title>',body,count=1,flags=re.S)
+        body=re.sub(r'<h1>.*?</h1>',lambda _:f'<h1>{html.escape(h1)}</h1>',body,count=1,flags=re.S)
+        for key,value,attr in [('description',desc,'name'),('og:title',title,'property'),('og:description',desc,'property')]:
+            body=replace_meta(body,key,value,attr)
+        assert f'<link rel="canonical" href="{SITE}/categories/{cat}/"' in body
+        assert f'window.BB610_CATEGORY_ID="{cat}"' in body
+        path.write_text(body,encoding='utf8')
+        print(cat,'public V5 products linked',len(rows))
+
+
 def main():
     import sys
+    if sys.argv[1:]==["--nutrition-categories"]:
+        sync_nutrition_categories(fetch())
+        return
     if sys.argv[1:] in (["--nutrition-pk"],["--nutrition-sulfates"],["--nutrition-valagro-npk"],["--nutrition-valagro-micro"],["--nutrition-icl-kemira"],["--nutrition-valagro-bio"],["--nutrition-remaining"]):
         sync_nutrition_pk(fetch(),sys.argv[1:]==["--nutrition-sulfates"],sys.argv[1:]==["--nutrition-valagro-npk"],sys.argv[1:]==["--nutrition-valagro-micro"],sys.argv[1:]==["--nutrition-icl-kemira"],sys.argv[1:]==["--nutrition-valagro-bio"],sys.argv[1:]==["--nutrition-remaining"])
         return

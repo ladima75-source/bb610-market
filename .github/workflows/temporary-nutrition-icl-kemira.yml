@@ -55,9 +55,14 @@ jobs:
                   return path,title==expected and 'href="'+sync.SITE+path+'"' in body
               except Exception as e:return path,str(e)
           pairs=[(p,s) for p in previous for s in [None]+[s for s in p['skus'] if is_saleable(s)]]
-          with concurrent.futures.ThreadPoolExecutor(max_workers=6) as ex: checks=list(ex.map(check,pairs))
-          print('Previous micro live:',sum(v is True for _,v in checks),'/',len(checks),'errors:',[x for x in checks if x[1] is not True])
-          assert len(pairs)==51 and all(v is True for _,v in checks)
+          import time
+          assert len(pairs)==51
+          for attempt in range(4):
+              with concurrent.futures.ThreadPoolExecutor(max_workers=6) as ex: checks=list(ex.map(check,pairs))
+              print('Previous micro live:',sum(v is True for _,v in checks),'/',len(checks),'errors:',[x for x in checks if x[1] is not True])
+              if all(v is True for _,v in checks):break
+              if attempt<3:time.sleep(5)
+          assert all(v is True for _,v in checks)
           for p in d['products']:
               if p['product_id'] in seo:
                   assert p['category_id']=='nutrition'

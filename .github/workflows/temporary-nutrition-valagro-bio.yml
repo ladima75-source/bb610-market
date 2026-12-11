@@ -1,0 +1,97 @@
+name: Temporary scoped Valagro biostimulants generation
+on:
+  push:
+    branches: [fix/nutrition-valagro-biostimulants-seo]
+    paths:
+      - '.github/workflows/temporary-nutrition-valagro-bio.yml'
+      - 'ops/sync_ads_landing_seo_v5.py'
+      - 'backend/services/product_master_v5_migrations.py'
+permissions:
+  contents: write
+jobs:
+  generate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Test migrated V5 and generate scoped canonical pages
+        env:
+          BB610_V5_DB_PATH: /tmp/bb610-nutrition-v5.sqlite3
+          BB610_DB_PATH: /tmp/bb610-nutrition-commerce.sqlite3
+          PYTHONDONTWRITEBYTECODE: '1'
+        run: |
+          set -euo pipefail
+          python - <<'PY'
+          import json, sqlite3, sys, re, subprocess, html, urllib.request, concurrent.futures
+          import xml.etree.ElementTree as ET
+          from pathlib import Path
+          from backend.services.product_master_v5 import snapshot
+          from backend.services.product_master_v5_migrations import _nutrition_valagro_bio_seo_batch_48
+          ids=["actiwave","actiwin-20-5-10","benefit-pz","blackjak","kendal","kendal-root","kendal-te","maxicrop-cream","maxicrop-extra","maxicrop-set-maksikrop-zav-yaz","megafol","micro-np","radifarm","sweet","viva"]
+          snapshot()
+          with sqlite3.connect('/tmp/bb610-nutrition-v5.sqlite3') as c:
+              assert not list(c.execute('PRAGMA foreign_key_check'))
+              seo={r[0]:r[1:] for r in c.execute('SELECT product_id,seo_title,seo_description FROM products') if r[0] in ids}
+              assert len(seo)==15
+              assert all(re.search(r'[\u0400-\u04ff]',v) and '?' not in v for vals in seo.values() for v in vals)
+              before=c.execute('SELECT * FROM sku_commerce ORDER BY sku_id').fetchall()
+              assert _nutrition_valagro_bio_seo_batch_48(c)
+              assert before==c.execute('SELECT * FROM sku_commerce ORDER BY sku_id').fetchall()
+          sys.path.insert(0,'ops')
+          import sync_ads_landing_seo_v5 as sync
+          from build_ai_sku_pages import route,is_saleable
+          d=sync.fetch()
+          print('Live public counts:',len(d['products']),sum(len(p['skus']) for p in d['products']))
+          previous=[p for p in d['products'] if p['product_id'].startswith(('osmocote-','agroblen-','kemira-')) and p['product_id'] not in ('kemira-balans-nitrate-balancer','kemira-ukorinyuvach')]
+          aliases={'osmocote-bloom-12-7-18-23m':'osmocote-flowering-12-7-18','osmocote-landscape-16-9-12-34m':'osmocote-landscape-16-9-12','osmocote-potassium-12-8-19-34m':'osmocote-potassium-12-8-19','osmocote-quick-start-22-5-6-45m':'osmocote-quick-start-22-5-6'}
+          assert len(previous)==14
+          def check(pair):
+              p,s=pair
+              path=route(p,s) if s else '/products/'+aliases.get(p['product_id'],p['slug'])+'/'
+              try:
+                  req=urllib.request.Request(sync.SITE+path,headers={'User-Agent':'Mozilla/5.0','Cache-Control':'no-cache'})
+                  with urllib.request.urlopen(req,timeout=15) as r: body=r.read().decode()
+                  title=html.unescape(re.search(r'<title>(.*?)</title>',body).group(1))
+                  expected=(p['seo_title'] or '')+(' '+s['package_label'] if s else '')+' | BB610 Market'
+                  return path,title==expected and 'href="'+sync.SITE+path+'"' in body
+              except Exception as e:return path,str(e)
+          pairs=[(p,s) for p in previous for s in [None]+[s for s in p['skus'] if is_saleable(s)]]
+          with concurrent.futures.ThreadPoolExecutor(max_workers=6) as ex: checks=list(ex.map(check,pairs))
+          print('Previous ICL/Kemira live:',sum(v is True for _,v in checks),'/',len(checks),'errors:',[x for x in checks if x[1] is not True])
+          targets=[p for p in d['products'] if p['product_id'] in ids]
+          assert len(targets)==15
+          paths=[]
+          for p in targets:
+              assert p['category_id'] in ('nutrition','biostimulation'),p['product_id']
+              assert any(x.get('status')=='verified' for x in p.get('sources',[])),p['product_id']
+              print('Target',p['product_id'],p['slug'],[s['package_label'] for s in p['skus'] if is_saleable(s)])
+              p['seo_title'],p['seo_description']=seo[p['product_id']]
+              paths.extend([f"products/{p['slug']}/index.html"]+[route(p,s).strip('/')+'/index.html' for s in p['skus'] if is_saleable(s)])
+          assert len(paths)==len(set(paths))==53,paths
+          sync.sync_nutrition_pk(d,valagro_bio=True)
+          def schema(body):
+              return next(x for x in (json.loads(raw) for raw in re.findall(r'<script type="application/ld\+json">(.*?)</script>',body,re.S)) if x.get('@type')=='Product')
+          changed=subprocess.check_output(['git','diff','--name-only'],text=True).splitlines()
+          for path in changed:
+              if path=='sitemap.xml':continue
+              assert path in paths,path
+              a,b=schema(subprocess.check_output(['git','show','HEAD:'+path]).decode()),schema(Path(path).read_text(encoding='utf-8'))
+              assert all(a.get(k)==b.get(k) for k in ('offers','sku','url')),path
+          print('Existing changed pages:',len(changed)-int('sitemap.xml' in changed))
+          urls=[e.text for e in ET.parse('sitemap.xml').getroot().iter('{http://www.sitemaps.org/schemas/sitemap/0.9}loc')]
+          assert len(urls)==len(set(urls))
+          for f in paths:
+              assert Path(f).is_file() and sync.SITE+'/'+f.removesuffix('index.html') in urls,f
+          subprocess.run(['git','add','-f','--',*paths,'sitemap.xml'],check=True)
+          print('53 scoped pages: Cyrillic, FK, offers, sitemap and commerce PASS')
+          PY
+          git diff --cached --check
+      - name: Commit generated pages only to feature branch
+        run: |
+          set -euo pipefail
+          test "$GITHUB_REF" = refs/heads/fix/nutrition-valagro-biostimulants-seo
+          git diff --cached --stat
+          if git diff --cached --quiet; then exit 0; fi
+          git config user.name "bb610-seo-bot"
+          git config user.email "bb610-seo-bot@users.noreply.github.com"
+          git commit -m "Generate 53 scoped Valagro biostimulant and specialty pages"
+          git push origin HEAD:refs/heads/fix/nutrition-valagro-biostimulants-seo
